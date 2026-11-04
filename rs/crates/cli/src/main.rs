@@ -5,21 +5,24 @@
 
 mod clipboard;
 mod editor;
-mod fields;
-mod generator;
 mod git;
+mod input;
 mod lock;
 mod textarea;
 mod ui;
 mod view;
 
+pub(crate) use pwd_core::entry::{fields, generator};
+
 use std::env;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::Arc;
 use std::time::Duration;
 
 use pwd_core::PasswordCheck;
+use pwd_server::Changes;
 use pwd_store::FolderStore;
 use pwd_vault::Vault;
 use ratatui::crossterm::event::{self, Event, KeyEventKind};
@@ -34,9 +37,13 @@ const PASSWORD_ATTEMPTS: usize = 3;
 
 const USAGE: &str = "\
 Usage: pwd [folder]
+       pwd serve [folder]
 
 Opens the password vault in the folder (the current folder by default), or
-creates a new one there. Type .help inside for the keys and commands.";
+creates a new one there. Type /help inside for the keys and commands.
+
+`serve` only runs the web app on 127.0.0.1 and prints its address; the
+browser asks for the password and decrypts the vault itself.";
 
 fn confirm(question: &str) -> bool {
     print!("{question} (Y/n) ");
@@ -80,6 +87,8 @@ fn main() -> ExitCode {
         println!("pwd {}", env!("CARGO_PKG_VERSION"));
         return ExitCode::SUCCESS;
     }
+    let serve = args.first().is_some_and(|a| a == "serve");
+    let args = if serve { &args[1..] } else { &args[..] };
     if args.len() > 1 {
         eprintln!("{USAGE}");
         return ExitCode::FAILURE;
@@ -92,6 +101,10 @@ fn main() -> ExitCode {
     if !folder.is_dir() {
         eprintln!("{} is not a folder.", folder.display());
         return ExitCode::FAILURE;
+    }
+
+    if serve {
+        return serve_only(&folder);
     }
 
     let in_git = git::is_repository(&folder);
@@ -108,6 +121,7 @@ fn main() -> ExitCode {
         Err(e) => Box::new(NoClipboard(e)),
     };
 
+    let changes = Arc::new(Changes::default());
     let mut ui = Ui::new(
         vault,
         password,
@@ -115,9 +129,10 @@ fn main() -> ExitCode {
         Box::new(ProcessEditor),
         env::var("EDITOR").ok().filter(|e| !e.trim().is_empty()),
         LOCK_TIMEOUT,
+        changes.clone(),
     );
 
-    let result = run(&mut ui);
+    let result = run(&mut ui, &folder, &changes);
     ratatui::restore();
     // dropping the UI clears a password still on the clipboard
     drop(ui);
@@ -137,7 +152,9 @@ fn main() -> ExitCode {
 
 /// The full-screen loop. The alternate screen keeps entries out of the
 /// terminal's scrollback.
-fn run(ui: &mut Ui) -> io::Result<()> {
+fn run(ui: &mut Ui, folder: &Path, changes: &Arc<Changes>) -> io::Result<()> {
+    // the web server, once /web has started it; it stops when pwd exits
+    let mut web: Option<pwd_server::Running> = None;
     let mut terminal = ratatui::init();
     loop {
         terminal.draw(|frame| view::render(ui, frame))?;
@@ -154,12 +171,66 @@ fn run(ui: &mut Ui) -> io::Result<()> {
                         terminal = ratatui::init();
                         terminal.clear()?;
                     }
+                    Some(Effect::Web) => {
+                        if web.is_none() {
+                            match pwd_server::start(folder.to_owned(), changes.clone(), 0) {
+                                Ok(running) => web = Some(running),
+                                Err(e) => {
+                                    ui.status = Some(format!("Cannot start the web app: {e}"))
+                                }
+                            }
+                        }
+                        if let Some(running) = &web {
+                            ui.status = Some(match open_browser(running.url()) {
+                                Ok(()) => "Opened the web app in the browser.".to_owned(),
+                                Err(_) => format!("Open {} in the browser.", running.url()),
+                            });
+                        }
+                    }
                     None => {}
                 }
             }
         }
         ui.on_tick();
     }
+}
+
+/// Opens the address in the default browser.
+fn open_browser(url: &str) -> io::Result<()> {
+    let mut command = if cfg!(windows) {
+        let mut command = std::process::Command::new("cmd");
+        command.args(["/C", "start", ""]);
+        command
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open")
+    } else {
+        std::process::Command::new("xdg-open")
+    };
+    let status = command.arg(url).status()?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(io::Error::other("the browser did not start"))
+    }
+}
+
+/// `pwd serve`: the web app alone, until Enter is pressed.
+fn serve_only(folder: &Path) -> ExitCode {
+    let changes = Arc::new(Changes::default());
+    let running = match pwd_server::start(folder.to_owned(), changes, 0) {
+        Ok(running) => running,
+        Err(e) => {
+            eprintln!("Cannot start the web app: {e}");
+            return ExitCode::FAILURE;
+        }
+    };
+    println!("pwd serves {} at", folder.display());
+    println!("{}", running.url());
+    println!("Open it in the browser; press Enter here to stop.");
+    let mut line = String::new();
+    let _ = io::stdin().lock().read_line(&mut line);
+    drop(running);
+    ExitCode::SUCCESS
 }
 
 /// Asks for the password and opens the vault, or creates one after the

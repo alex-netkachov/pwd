@@ -30,6 +30,9 @@ pub enum VaultError {
     Io(#[from] io::Error),
     #[error(transparent)]
     Decrypt(#[from] DecryptError),
+    /// The entry decrypts, but is not YAML; it can only be exported.
+    #[error("the entry is a binary file of {0} bytes")]
+    Binary(usize),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -136,9 +139,27 @@ impl<S: Store> Vault<S> {
             .map(|e| e.kind))
     }
 
+    /// A YAML entry's text; `VaultError::Binary` for any other content.
     pub fn read(&self, path: &[String]) -> Result<Zeroizing<String>, VaultError> {
+        let mut bytes = self.read_bytes(path)?;
+        if !pwd_core::entry::is_yaml(&bytes) {
+            return Err(VaultError::Binary(bytes.len()));
+        }
+        let text = String::from_utf8(std::mem::take(&mut *bytes))
+            .map_err(|_| VaultError::Decrypt(DecryptError::NotUtf8))?;
+        Ok(Zeroizing::new(text))
+    }
+
+    /// An entry's decrypted bytes, whatever they hold; for exporting.
+    pub fn read_bytes(&self, path: &[String]) -> Result<Zeroizing<Vec<u8>>, VaultError> {
         let bytes = self.store.read(&self.encrypt_path(path))?;
-        Ok(self.cipher.decrypt_text(&bytes)?)
+        Ok(self.cipher.decrypt(&bytes)?)
+    }
+
+    /// Writes an entry's bytes as they are.
+    pub fn write_bytes(&self, path: &[String], bytes: &[u8]) -> io::Result<()> {
+        self.store
+            .write(&self.encrypt_path(path), &self.cipher.encrypt(bytes))
     }
 
     pub fn write(&self, path: &[String], text: &str) -> io::Result<()> {
@@ -227,6 +248,24 @@ mod tests {
                 .count(),
             5
         );
+    }
+
+    #[test]
+    fn binary_entries_are_read_only_as_bytes() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::create(FolderStore::new(dir.path()), "secret").unwrap();
+        let photo: &[u8] = b"\x89PNG\0\x01";
+        vault.write_bytes(&p(&["photo"]), photo).unwrap();
+        vault.write(&p(&["note"]), "just text").unwrap();
+        assert!(matches!(
+            vault.read(&p(&["photo"])),
+            Err(VaultError::Binary(6))
+        ));
+        assert!(matches!(
+            vault.read(&p(&["note"])),
+            Err(VaultError::Binary(9))
+        ));
+        assert_eq!(&*vault.read_bytes(&p(&["photo"])).unwrap(), photo);
     }
 
     #[test]

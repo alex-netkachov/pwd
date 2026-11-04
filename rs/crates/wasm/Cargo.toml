@@ -1,0 +1,18 @@
+[package]
+name = "pwd-wasm"
+description = "pwd core and entry format for the browser: decryption happens in the page."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[lib]
+name = "pwd_wasm"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+getrandom = { workspace = true, features = ["js"] }
+pwd-core = { path = "../core" }
+wasm-bindgen.workspace = true
+zeroize.workspace = true

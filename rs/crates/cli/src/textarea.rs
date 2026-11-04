@@ -3,15 +3,13 @@
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use zeroize::Zeroize;
 
+use crate::input::{byte_index, width_before};
+
 pub struct TextArea {
     lines: Vec<String>,
     row: usize,
     /// Cursor column, in characters.
     col: usize,
-}
-
-fn byte_index(line: &str, col: usize) -> usize {
-    line.char_indices().nth(col).map_or(line.len(), |(i, _)| i)
 }
 
 fn char_len(line: &str) -> usize {
@@ -35,9 +33,14 @@ impl TextArea {
         &self.lines
     }
 
-    /// `(row, column)` of the cursor.
+    /// `(row, column)` of the cursor, the column in characters.
     pub fn cursor(&self) -> (usize, usize) {
         (self.row, self.col)
+    }
+
+    /// Screen columns before the cursor on its line.
+    pub fn cursor_width(&self) -> usize {
+        width_before(&self.lines[self.row], self.col)
     }
 
     pub fn input(&mut self, key: KeyEvent) {

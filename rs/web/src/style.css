@@ -1,0 +1,153 @@
+/* pwd's own styles; the editor shell brings its own (asljs-ui-editor). */
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  font-family: system-ui, sans-serif;
+}
+
+#editor {
+  height: 100vh;
+}
+
+.pwd-unlock {
+  max-width: 22rem;
+  margin: 18vh auto 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.pwd-unlock h1 {
+  margin: 0 0 0.5rem;
+  font-weight: 600;
+}
+
+.pwd-unlock input,
+.pwd-name-input,
+.pwd-textarea {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid #b8b8b8;
+  border-radius: 4px;
+}
+
+.pwd-message,
+.pwd-status,
+.pwd-note,
+.pwd-hint {
+  color: #555;
+  font-size: 0.9em;
+}
+
+.pwd-button {
+  font: inherit;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid #b8b8b8;
+  border-radius: 4px;
+  background: #f6f6f6;
+  cursor: pointer;
+}
+
+.pwd-button:hover {
+  background: #ececec;
+}
+
+.pwd-danger {
+  color: #a02020;
+}
+
+.pwd-toolbar {
+  padding: 0.4rem 0.5rem;
+}
+
+.pwd-entry {
+  padding: 0.8rem 1.2rem;
+  outline: none;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.pwd-entry-header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-family: system-ui, sans-serif;
+  margin-bottom: 0.8rem;
+}
+
+.pwd-entry-title {
+  flex: 1;
+  margin: 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.pwd-row {
+  display: flex;
+  gap: 0.2rem;
+  padding: 0.15rem 0;
+  align-items: baseline;
+}
+
+.pwd-name {
+  color: #1d4e89;
+  cursor: pointer;
+}
+
+.pwd-value {
+  white-space: pre-wrap;
+  padding-left: 0.4rem;
+  cursor: pointer;
+}
+
+.pwd-selected {
+  outline: 2px solid #3b82f6;
+  border-radius: 2px;
+  background: #e6efff;
+}
+
+.pwd-entry:not(:focus-within) .pwd-selected {
+  outline-color: #b8c8e8;
+  background: transparent;
+}
+
+.pwd-add {
+  color: #888;
+  cursor: pointer;
+}
+
+.pwd-dialog {
+  width: min(42rem, 90vw);
+  border: 1px solid #b8b8b8;
+  border-radius: 6px;
+  padding: 1rem;
+}
+
+.pwd-dialog h3 {
+  margin: 0 0 0.6rem;
+  font-family: ui-monospace, Consolas, monospace;
+}
+
+.pwd-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: ui-monospace, Consolas, monospace;
+  resize: vertical;
+}
+
+.pwd-dialog-footer {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  margin-top: 0.6rem;
+}
+
+.pwd-dialog-footer .pwd-hint {
+  flex: 1;
+}
+
+.pwd-binary {
+  font-family: system-ui, sans-serif;
+  color: #444;
+}

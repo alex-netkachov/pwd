@@ -14,10 +14,11 @@ path = "src/main.rs"
 arboard.workspace = true
 getrandom.workspace = true
 pwd-core = { path = "../core" }
+pwd-server = { path = "../server" }
 pwd-store = { path = "../store" }
 pwd-vault = { path = "../vault" }
-regex.workspace = true
 rpassword.workspace = true
 ratatui.workspace = true
 tempfile.workspace = true
+unicode-width.workspace = true
 zeroize.workspace = true

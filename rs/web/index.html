@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <title>pwd</title>
+  </head>
+  <body>
+    <form id="unlock" class="pwd-unlock" autocomplete="off">
+      <h1>pwd</h1>
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" autofocus />
+      <button type="submit">Unlock</button>
+      <p id="unlock-message" class="pwd-message" role="status"></p>
+    </form>
+    <asljs-editor id="editor" hidden></asljs-editor>
+    <script type="module" src="./src/main.ts"></script>
+  </body>
+</html>

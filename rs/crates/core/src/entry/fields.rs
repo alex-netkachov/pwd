@@ -2,19 +2,42 @@
 //! nested properties (lines indented under it) or a multi-line value
 //! written as a block (`key: |-` followed by indented lines).
 
-use std::sync::OnceLock;
-
-use regex::Regex;
-
 pub const MASK: &str = "************";
 const INDENT: &str = "  ";
 
-/// Hides password values for display.
+/// Words that make a property sensitive when its name contains one of them.
+const SECRET_WORDS: [&str; 3] = ["password", "secret", "token"];
+
+/// Hides the values of sensitive properties for display, line for line:
+/// `api token: abc` becomes `api token: ************`, and each line of a
+/// sensitive multi-line value becomes the mask. Other lines are unchanged.
 pub fn obscure(text: &str) -> String {
-    static PASSWORD: OnceLock<Regex> = OnceLock::new();
-    let re = PASSWORD.get_or_init(|| Regex::new(r"password:[ \t]*[^\s]+").unwrap());
-    re.replace_all(text, format!("password: {MASK}"))
-        .into_owned()
+    let lines: Vec<&str> = text.lines().collect();
+    let owners = block_owners(&lines);
+    let secret = |i: usize| split_line(lines[i]).is_some_and(|(key, _)| is_secret(key));
+    let shown: Vec<String> = lines
+        .iter()
+        .enumerate()
+        .map(|(i, line)| match owners[i] {
+            Some(owner) if secret(owner) && !line.trim().is_empty() => {
+                format!("{}{MASK}", &line[..indent_of(line)])
+            }
+            Some(_) => line.to_string(),
+            None => match split_line(line) {
+                Some((key, value))
+                    if is_secret(key) && !value.is_empty() && !is_block_marker(value) =>
+                {
+                    format!("{key}: {MASK}")
+                }
+                _ => line.to_string(),
+            },
+        })
+        .collect();
+    let mut out = shown.join("\n");
+    if text.ends_with('\n') {
+        out.push('\n');
+    }
+    out
 }
 
 /// `(key, value)` of a `key: value` line, the key keeping its indentation;
@@ -24,13 +47,39 @@ pub fn split_line(line: &str) -> Option<(&str, &str)> {
     (!key.trim().is_empty()).then(|| (key.trim_end(), value.trim()))
 }
 
-fn unquote(value: &str) -> &str {
-    for quote in ['"', '\''] {
-        if value.len() >= 2 && value.starts_with(quote) && value.ends_with(quote) {
-            return &value[1..value.len() - 1];
-        }
+/// A single-line YAML value as text: quotes removed, `''` inside single
+/// quotes read as `'`, and the common escapes inside double quotes.
+fn unquote(value: &str) -> String {
+    let quoted = |q: char| value.len() >= 2 && value.starts_with(q) && value.ends_with(q);
+    if quoted('\'') {
+        value[1..value.len() - 1].replace("''", "'")
+    } else if quoted('"') {
+        value[1..value.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\n", "\n")
+            .replace("\\t", "\t")
+            .replace("\\\\", "\\")
+    } else {
+        value.to_owned()
     }
-    value
+}
+
+/// A single-line value as YAML writes it: plain when that reads back the
+/// same, otherwise in single quotes. Values starting with a YAML indicator
+/// (`*`, `&`, `!`, `{`, …), as generated passwords may, need quotes.
+fn quote(value: &str) -> String {
+    let first = value.chars().next().unwrap_or(' ');
+    let needs_quotes = "!&*{}[]|>'\"%@`#,?:-".contains(first)
+        || value.starts_with(' ')
+        || value.ends_with(' ')
+        || value.ends_with(':')
+        || value.contains(": ")
+        || value.contains(" #");
+    if needs_quotes {
+        format!("'{}'", value.replace('\'', "''"))
+    } else {
+        value.to_owned()
+    }
 }
 
 fn indent_of(line: &str) -> usize {
@@ -96,7 +145,7 @@ pub fn property_value<S: AsRef<str>>(lines: &[S], index: usize) -> String {
             }
             text.join("\n")
         }
-        Some((_, value)) => unquote(value).to_owned(),
+        Some((_, value)) => unquote(value),
         None => line.trim().to_owned(),
     }
 }
@@ -130,13 +179,40 @@ pub fn set_value(lines: &mut Vec<String>, index: usize, value: &str) {
             lines.splice(index + 1..index + 1, content);
         }
         Some(key) if value.is_empty() => lines[index] = format!("{key}:"),
-        Some(key) => lines[index] = format!("{key}: {value}"),
+        Some(key) => lines[index] = format!("{key}: {}", quote(value)),
         None => {
             let pad = " ".repeat(indent);
             let content: Vec<String> = value.split('\n').map(|l| format!("{pad}{l}")).collect();
             lines.splice(index..=index, content);
         }
     }
+}
+
+/// Whether a property's value is a secret: hidden on screen and never
+/// searched.
+pub fn is_secret(key: &str) -> bool {
+    let key = key.to_lowercase();
+    SECRET_WORDS.iter().any(|word| key.contains(word))
+}
+
+/// What search looks at in an entry, lower-cased: every line except the
+/// values of secret properties (their names are kept).
+pub fn searchable(text: &str) -> String {
+    let lines: Vec<&str> = text.lines().collect();
+    let owners = block_owners(&lines);
+    let secret = |i: usize| split_line(lines[i]).is_some_and(|(key, _)| is_secret(key));
+    let mut out = String::new();
+    for (i, line) in lines.iter().enumerate() {
+        if owners[i].is_some_and(secret) {
+            continue;
+        }
+        match split_line(line) {
+            Some((key, _)) if is_secret(key) => out.push_str(key.trim()),
+            _ => out.push_str(line.trim()),
+        }
+        out.push('\n');
+    }
+    out.to_lowercase()
 }
 
 /// The property line with a new name, keeping indentation and value.
@@ -214,12 +290,33 @@ mod tests {
     }
 
     #[test]
-    fn obscures_passwords() {
+    fn obscures_sensitive_properties() {
         assert_eq!(
-            obscure("user: tom\npassword: secret\nold password:  x y\n"),
-            "user: tom\npassword: ************\nold password: ************ y\n"
+            obscure("user: tom\npassword: secret\nOld Password:  x y\n"),
+            "user: tom\npassword: ************\nOld Password: ************\n"
         );
+        assert_eq!(
+            obscure("API token: abc\nclient_secret: 'q'\n  nested Token: t"),
+            "API token: ************\nclient_secret: ************\n  nested Token: ************"
+        );
+        assert_eq!(
+            obscure("recovery secret: |-\n  one\n\n  two\nnote: |-\n  plain\n"),
+            "recovery secret: |-\n  ************\n\n  ************\nnote: |-\n  plain\n"
+        );
+        // empty values and other properties stay as they are
         assert_eq!(obscure("password:\nnext: 1"), "password:\nnext: 1");
+        assert_eq!(obscure("note: my password: x"), "note: my password: x");
+        assert_eq!(obscure("no secret here"), "no secret here");
+    }
+
+    #[test]
+    fn knows_sensitive_names() {
+        for name in ["password", "Old Password", "secret", "API_TOKEN", "  token"] {
+            assert!(is_secret(name), "{name}");
+        }
+        for name in ["user", "url", "note", "pass"] {
+            assert!(!is_secret(name), "{name}");
+        }
     }
 
     #[test]
@@ -256,6 +353,48 @@ mod tests {
         assert_eq!(lines, owned(&["a: 1", "  note: single", "b: 2"]));
         set_value(&mut lines, 1, "");
         assert_eq!(lines, owned(&["a: 1", "  note:", "b: 2"]));
+    }
+
+    #[test]
+    fn quotes_values_yaml_would_misread() {
+        for (value, written) in [
+            ("plain value", "k: plain value"),
+            ("*Ab3{x}", "k: '*Ab3{x}'"),
+            ("&anchor", "k: '&anchor'"),
+            ("it's: here", "k: 'it''s: here'"),
+            ("ends with #", "k: 'ends with #'"),
+            ("a#b", "k: a#b"),
+            ("a #comment", "k: 'a #comment'"),
+            (" padded", "k: ' padded'"),
+        ] {
+            let mut lines = owned(&["k: old"]);
+            set_value(&mut lines, 0, value);
+            assert_eq!(lines[0], written, "{value:?}");
+            assert_eq!(property_value(&lines, 0), value, "reads back {value:?}");
+            assert!(crate::entry::is_yaml(lines[0].as_bytes()));
+        }
+        assert_eq!(property_value(&["k: \"a\\\"b\""], 0), "a\"b");
+    }
+
+    #[test]
+    fn generated_passwords_stay_yaml() {
+        for _ in 0..200 {
+            let mut lines = owned(&["password: x"]);
+            let password = crate::entry::generator::password();
+            set_value(&mut lines, 0, &password);
+            assert_eq!(property_value(&lines, 0), password);
+            assert!(crate::entry::is_yaml(lines[0].as_bytes()), "{}", lines[0]);
+        }
+    }
+
+    #[test]
+    fn searches_everything_but_secret_values() {
+        let text = "User: Tom\npassword: s3cret\nnote: |-\n  Blue door\nold password: |-\n  hunter2\napi token: tk-9\n";
+        let found = searchable(text);
+        assert!(found.contains("user: tom") && found.contains("blue door"));
+        assert!(found.contains("old password") && found.contains("api token"));
+        assert!(!found.contains("s3cret") && !found.contains("hunter2"));
+        assert!(!found.contains("tk-9"));
     }
 
     #[test]

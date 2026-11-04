@@ -1,6 +1,13 @@
 [workspace]
 resolver = "2"
-members = ["crates/core", "crates/store", "crates/vault", "crates/cli"]
+members = [
+    "crates/core",
+    "crates/store",
+    "crates/vault",
+    "crates/server",
+    "crates/cli",
+    "crates/wasm",
+]
 
 [workspace.package]
 version = "0.1.0"
@@ -15,13 +22,14 @@ base64 = "0.22"
 cbc = { version = "0.1", features = ["alloc", "block-padding"] }
 getrandom = { version = "0.2", features = ["std"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
-regex = "1"
 rpassword = "7"
 ratatui = "0.29"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
 tempfile = "3"
+unicode-width = "0.2"
+wasm-bindgen = "0.2"
 thiserror = "2"
 zeroize = "1"
 

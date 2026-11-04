@@ -70,7 +70,7 @@ The browser and the terminal app run the same `core` code, one compiled to WebAs
 
 | Crate | Role | Runs in |
 | --- | --- | --- |
-| `core` | File format (v1, later v2), key derivation, encrypt and decrypt names and content, password check, `zeroize`. No I/O. | Terminal app, browser |
+| `core` | File format (v1, later v2), key derivation, encrypt and decrypt names and content, password check, `zeroize`; and the entry rules (`core::entry`): YAML or binary, sensitive properties, masking, search text, property editing, password generator. No I/O. | Terminal app, browser |
 | `store` | `Store` trait over opaque (encrypted) names and bytes: `FolderStore` (local files, atomic writes, never replaces `pwd.json`) and later `HttpStore`. No crypto. | Terminal app, server, browser |
 | `vault` | Plain-path API (`list`, `read`, `write`, `rename`, `delete`) combining `core` and a `Store`; opening, creating and password check | Terminal app, browser |
 | `core-wasm` | `wasm-bindgen` wrapper exposing `core` and `HttpStore` to the web app | Browser |
@@ -90,9 +90,11 @@ The terminal app keeps everything the current C# app does. The web app covers da
 
 ### Terminal app (`pwd`)
 
-- Full-screen text UI (`ratatui`): the folder tree with a filter on the left, the selected entry on the right, then a separator, the command prompt, a separator and a status line.
-- The filter has focus at start and filters entries from all folders as you type; ↓ moves into the list, where typing jumps to the item starting with the typed text.
-- In an entry, Enter on a property name copies its value (passwords included, masked on screen); → then Enter edits the value in place, and `***` generates a password.
+- Full-screen text UI (`ratatui`): a narrow activity bar on the far left (files ≡, search ⌕), the left panel, the selected entry on the right, then a separator, the command prompt, a separator and a status line.
+- Files view (Ctrl+E, the default): the folder tree; typing jumps to the item starting with the typed text, with a hint at the bottom of the list.
+- Search view (Ctrl+F): a search box over the matches from all folders. It searches entry names, property names and values, but never the values of sensitive properties.
+- In an entry, Enter on a property name copies its value (passwords included, masked on screen); → then Enter opens a multi-line value editor over the panels (Ctrl+Enter or Ctrl+S saves, Esc cancels; multi-line values are stored as `|-` blocks). F2 renames a property, Shift+arrows move and nest it, and the last row adds one. `***` generates a password.
+- Every input supports cursor movement (←/→, Home/End, Ctrl+←/→, Ctrl+W, Ctrl+U) and measures wide characters correctly.
 - A few commands, typed after `/`: `/add`, `/edit` (in `$EDITOR`, through a temporary file with restricted permissions), `/rename`, `/rm`, `/lock`, `/quit`, `/help`.
 - Copies to the clipboard and clears it after 10 seconds (`arboard`, works on macOS too).
 - Lock after 5 minutes without a key press, unlocked with the password.
@@ -103,12 +105,13 @@ The terminal app keeps everything the current C# app does. The web app covers da
 
 ### Web app
 
-- Unlock with the master password; decryption runs in the browser through `core` compiled to WebAssembly.
-- Browse folders, search entry names, view an entry with secrets masked until revealed.
-- Copy a field to the clipboard with automatic clearing.
-- Add, edit, rename, move and delete entries.
-- Password generator.
-- Lock on idle or on demand, which drops the key from memory.
+- Built on the asljs editor shell (`asljs-ui-editor`): the activity bar with the file tree, the editor's search, entries in tabs. Source in `rs/web`, bundled with Vite and embedded in the `pwd` binary.
+- Unlock with the master password: the page derives the key with the browser's Web Crypto PBKDF2 and decrypts with `pwd-core` and `pwd-entry` compiled to WebAssembly (`rs/crates/wasm`). The password and the key never leave the page.
+- Entries work as in the terminal app: Enter on a name copies the value (cleared after 10 seconds), Enter on a value opens a multi-line editor (Ctrl+Enter saves, Esc cancels), F2 renames, Shift+arrows move and nest, the last row adds a property, `***` generates a password, Alt+R shows passwords (Ctrl+R reloads the page in browsers).
+- Search covers names, property names and non-secret values.
+- Changes made in the terminal app appear in the page, and the other way round.
+- Locks after 5 minutes without input, or with the lock icon: the page reloads, so nothing decrypted survives.
+- Nothing about the vault is stored in the browser, and entry names never appear in the address.
 
 ### Server (`pwd serve`)
 
@@ -122,7 +125,10 @@ The terminal app keeps everything the current C# app does. The web app covers da
 
 ### Shared rules
 
-- Entries are text; YAML-style `key: value` lines are the convention for fields such as `user` and `password`, parsed by a small built-in parser.
+- Entries are YAML: `key: value` properties, nested properties, and multi-line values as `|-` blocks, read by a small built-in parser.
+- A property is sensitive when its name contains `password`, `secret` or `token` (any case): its value is masked on screen (also every line of a multi-line value) and never searched.
+- Content that is not a YAML entry (not UTF-8 text, or not a mapping of properties) is binary: it is shown as "binary, N bytes" and can only be exported (`/export path` in the terminal app, Download in the browser). Values the apps write are quoted when YAML would otherwise misread them, so entries stay valid YAML.
+- These rules live in `pwd-core` (`core::entry`), so the terminal app and the browser apply exactly the same ones.
 - Names and folders starting with `.` or `_` are hidden by default, as today.
 - Secrets never appear in logs.
 
