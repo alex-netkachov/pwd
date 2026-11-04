@@ -1,0 +1,23 @@
+[package]
+name = "pwd-cli"
+description = "pwd: a console password manager over AES-encrypted files."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "pwd"
+path = "src/main.rs"
+
+[dependencies]
+arboard.workspace = true
+getrandom.workspace = true
+pwd-core = { path = "../core" }
+pwd-store = { path = "../store" }
+pwd-vault = { path = "../vault" }
+regex.workspace = true
+rpassword.workspace = true
+ratatui.workspace = true
+tempfile.workspace = true
+zeroize.workspace = true

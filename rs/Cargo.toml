@@ -1,0 +1,31 @@
+[workspace]
+resolver = "2"
+members = ["crates/core", "crates/store", "crates/vault", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+repository = "https://github.com/alex-netkachov/pwd"
+
+[workspace.dependencies]
+aes = "0.8"
+arboard = "3"
+base64 = "0.22"
+cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+getrandom = { version = "0.2", features = ["std"] }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+regex = "1"
+rpassword = "7"
+ratatui = "0.29"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+tempfile = "3"
+thiserror = "2"
+zeroize = "1"
+
+# Key derivation runs 600,000 PBKDF2 rounds; keep dependencies optimised in
+# debug builds so tests and local runs are not painfully slow.
+[profile.dev.package."*"]
+opt-level = 3

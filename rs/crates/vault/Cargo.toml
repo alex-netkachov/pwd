@@ -1,0 +1,19 @@
+[package]
+name = "pwd-vault"
+description = "Plain-path access to a pwd vault: core encryption over a store."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "pwd_vault"
+
+[dependencies]
+pwd-core = { path = "../core" }
+pwd-store = { path = "../store" }
+thiserror.workspace = true
+zeroize.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

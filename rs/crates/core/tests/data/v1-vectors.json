@@ -1,0 +1,259 @@
+{
+  "generator": "rs/testdata/generator (C# pwd.core AesCipher, Base64Url, ConfigFile, FolderRepository)",
+  "iterations": 600000,
+  "config": {
+    "initialisationData": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+    "text": "{\"Cipher\":{\"InitialisationData\":\"AAECAwQFBgcICQoLDA0ODxAREhMUFRYX\"}}"
+  },
+  "cases": [
+    {
+      "password": "pa$$w0rd",
+      "initialisationData": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+      "contents": [
+        {
+          "plaintext": "",
+          "ciphertext": "o9xHJTGZ2N18ejfjF1eWkw=="
+        },
+        {
+          "plaintext": "a",
+          "ciphertext": "FHbT0sJhc0XZhoMof6G/8Q=="
+        },
+        {
+          "plaintext": "0123456789abcdef",
+          "ciphertext": "nXv7nVp8I/VjnRmjZ72OlT9rhjgum/YgMC/YJ6Zz+v8="
+        },
+        {
+          "plaintext": "user: tom\npassword: secret\n",
+          "ciphertext": "jYOQaz5Pie+JQI6G7mg8BrALitZ9LUFisQP8rxsyvoY="
+        },
+        {
+          "plaintext": "пароль: 密码 \uD83D\uDD11\n",
+          "ciphertext": "LPk/ARdeQ3Wykmp5XBWYA1C+WS4vOkWbupDyetNzkGY="
+        },
+        {
+          "plaintext": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+          "ciphertext": "uYcksnx2XQxeJn5Gsp8lmCCWVj1IelSVeA/hrfvoxQURRkS26eEj0LeevPC9PAe3T5IIPuRrEKKsgTRQNMyy4tM86hKCgg33JB2I1EXnKMCfztU9qdTVME/5VjxJ+8NYTV0NVnHHiUxNJbLDUwqu+Ln5x6+xG5MqJI+VD/ioZbMawxRpel6e/mmtTOX0UPuyRJm52won/Rn0I4u7tkdy4dVnkuKD20+PN9FLO62BG2xrmh3oEOdHzq1bmiNciT5fChaYACpzUe3yT/tw+VTgIUB0KeUC8K/+FlnjMLjUbbB/QFeScej8wZpACJYy1s/FC3YCFNKqDFkAGNeGiUrWiJSlJ3WwrzGrR2PWWfEep5jZ+uEj44ayWCiEd54Qej5X3UI8TXW6bhRIS6omXGW0cJFdSN1pupY9CAeBe3LwbZraXGqOt8QyVXy0F+/54wVhaSniKojcxTDhZnY7PM8Yz3BWXswVWKojBL99/thkerA1J1/yxJ6By+lMfkV/0KtASZ9Zjvoiejm/9aOaJqUqF+HEpybeb1zGf7kOGPlPrhlWIj9uFtl7hgFtsVChc0mpL4vb/OroaXK8bz+dRERSyydXAhj+yGcXnu3VanIB2kLdAjQ4AuLk91P0i4WtngfbqxXu2Ir1LC7MY8U9edVHU9PE76rBBxObr9Kcra3c67dYdmFl8rkmZOdnA5IpD1qb3DfU5UkGjcQLUG8ZLpsPBwN+Wej2W3dTLlaCg3NDW2FyJyqE9XI/R+Tsi22IbQ/aT6IrNWTdw0XtC0Z0u/I/UvNrWu2Mjk1cWK2vcx/6ypHzuuMqOFr7ooviRJo6hh7jXpl5VueeK6dENlQMoBqf5lZ1l1NTBIXhYnkQzrfB3SDz3W0rpOGar7AgUR8VMiB5MJvvz65z2+aa6ELJUrTzRayfMoG3VuHpgWBNS1dEQW5FCi0+e9mUjq+857wpzYNNAsDcEj6A8snXuSOFtLSGjNxqxoSTnGt95VmB0OsIFv0opnyV1On+T3NGryks5evFiZ32maePZH5CsG4MhscjAna3gY+BucJWS1KZwCizVVNSnQx6Ru9ssD1YUK+KhHLLUQP0YdjtfmwAIx/GYsN9zqYVcffCflnomIzDp8dxSnr1jHBSk60Ht+M1E9dEZ/EbM2r35sGzoyIilFmYsz842eTett/UdLfXpEXIWdg0h1/lj5mz/OFxAAkWH8HS5gnUrLT8knmWp1dwqZz1FT7YIJtJbo8bASM3cT7mmCv8a2w9W4Nd7mv0SAFssamuOFYAaNYGNSpu5Dso7AIgzUmxYmviVpylw1HFv6/lEVuVsvQ0KnsBu+0CxMhgZcHfpgnA"
+        }
+      ],
+      "names": [
+        {
+          "name": "website.com",
+          "encoded": "bvk8YPSI7JAJobGU_9Xi-A=="
+        },
+        {
+          "name": "a",
+          "encoded": "FHbT0sJhc0XZhoMof6G_8Q=="
+        },
+        {
+          "name": "folder",
+          "encoded": "TXa_CyZKb5GQ3sbjKx-E0g=="
+        },
+        {
+          "name": "ключ",
+          "encoded": "FVYtjSab9iEkKdEpsHoKRw=="
+        },
+        {
+          "name": ".hidden",
+          "encoded": "1EEcjXMP0LIEg_xsZBvAOw=="
+        },
+        {
+          "name": "name with spaces",
+          "encoded": "Vv_OdKbg7wDIVZjey8FhuUdTK796JUZY7YvHNQkLquc="
+        }
+      ]
+    },
+    {
+      "password": "пароль \uD83D\uDD11",
+      "initialisationData": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYX",
+      "contents": [
+        {
+          "plaintext": "",
+          "ciphertext": "LlwKz0jW2wktEfPMVnyD/g=="
+        },
+        {
+          "plaintext": "a",
+          "ciphertext": "sm6PLzbk6765bCHGaskj3g=="
+        },
+        {
+          "plaintext": "0123456789abcdef",
+          "ciphertext": "OjFLg1w8sIodutmrjsJjJndPMOVo/DNKH7XHwbMl8zw="
+        },
+        {
+          "plaintext": "user: tom\npassword: secret\n",
+          "ciphertext": "auCy3HRLLmMVT6uIwQeDEk4PW5Iwc1T95OdbrE7m57E="
+        },
+        {
+          "plaintext": "пароль: 密码 \uD83D\uDD11\n",
+          "ciphertext": "NKKfPgegy8kaaOy4LSpcpeoG+MLmoArst9En0t8rpEg="
+        },
+        {
+          "plaintext": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+          "ciphertext": "sOWRbO+IHOk13m6f+1b02ZgAx1PNjXNgdwtP6iBYPMYTdSciR6s4o41757FCo+0KFZgppRDdaE6EZH2HwHWrUYRtzJBzI8QZuky0Pd2KEgtzXuwCcqkbAzUPG0/rheSPJ0fsnjWB1OetCy6bdcejEUPTrxL86QyBAmoGWjngOn+AP5jdWXLzABLE0Ic8mJOiKcH+yeGKzC2+drsc2KUDn7DD++lQL8du7GKCUe6p0dEiYX1vRkDDQm4oU15VpV3K2vMiEKfhOD5z7tn0d7HocYIiWIwYRrpINpCeygycpWiJ7rFBqmj2HE5Uw2LNvgs5ujaETRerckfkcVioOuK6cXniVZWGSPxpV+oCcs1eEO8yE651I8JrLp/lhM8NZuKJgknYOWGFIuHVi0B3w7XChyoXrmqZ4nCbtlRDh7u/JNvLi8mz4G9JKl76rC5xVaonfeM5u0nOXgUYVpuaGGLpGKjvLu0Dnmu/QMPbi2tfpcFsylKEFxx2OjQ9vRJ2cuFgSx4ZVQ8/TZvpJXZMVs596y/BlIBMbTGgnpO9B7IrPRgzZwfCsLfGmCfjc4K7/FoneAq9iKY/f+gIwUhr0K5+LJKgArT/zuMn5AIrWVUSjKymjEc24DZTPEPn0uxZ9HlbaL7NfXa9c54Ai2fq4Jckh0NvJ0nP0Aig44YkJQos54rkhUTOcdIMqWmPB4Gh9E+8tmd8TQUihduBJD1RYP+jSmNTrqundppAbE9YF85dS7OhahQGpr5l62pRKGSGlFdk0ddnR7CrUb+TeXT3tRUf0q7khT8ZK2w3NCoVecS3lA52y8EEDovT5xXMNzgX9c1aK56maLCPqhe39a3ATJX/4yfXgpVB1JSUF0dcPL14CJp9ungsqgpwKK50E9NEM/tXgzXAxmG1Zlw+PfBH4Li75FTftPpSrnQoq/kKzv6apQJ/dzhXe+L5LVPwyFKmqJOSPCua+n6wJ6+DNMl1REPgM6EnEaxBz3hL0ieCuc0XXzd19Upo7mIL2kFjAUCMOU3c7jXLKSLOhHmAkuoayrK87+aQqFScaQG8BMguJ/J1vY36Djsho2ivTsEnTMWcz0ZGuySDBgBMTQ5/Qg9FGoVnIP8CUVsNhpborkbgzI0a3Am4z1SAhhHp+fqOrQca0M/yDClGGIROprOywU0kR940/YR5R92/pxMimYNo6tlECC9Mr6kdARY/hR/qipioI4mZNCz62rYMVVv/3RMZALT79wknovP0yT2a4+yfWDrNAn50BkPuWbmKUXosSBdXYTnAsLzuhmPwUMpcYHUYvRSQ/BM9o6OE5nnGROG3yBhlscjM+JqHE3Q765UmrzKD0wfu"
+        }
+      ],
+      "names": [
+        {
+          "name": "website.com",
+          "encoded": "1iQCzEgwUI7Dq2tN8lAc_A=="
+        },
+        {
+          "name": "a",
+          "encoded": "sm6PLzbk6765bCHGaskj3g=="
+        },
+        {
+          "name": "folder",
+          "encoded": "dDiKNhaC_F-zIk06JUXFTg=="
+        },
+        {
+          "name": "ключ",
+          "encoded": "pbDgYn7gO9PGwqnhiZqdPw=="
+        },
+        {
+          "name": ".hidden",
+          "encoded": "5uOFdOtYO938mb1mzHQW4g=="
+        },
+        {
+          "name": "name with spaces",
+          "encoded": "SFGC9Yam7Z4VCOYl6CPZXoNr8CVYkZJEmwq_-ledJbI="
+        }
+      ]
+    },
+    {
+      "password": "pa$$w0rd",
+      "initialisationData": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "contents": [
+        {
+          "plaintext": "",
+          "ciphertext": "O7gL/Eza5oPPbVPfL9JonA=="
+        },
+        {
+          "plaintext": "a",
+          "ciphertext": "9WKRW+fBwtq87UoLPPQnJQ=="
+        },
+        {
+          "plaintext": "0123456789abcdef",
+          "ciphertext": "GL/ZPW00h/Zncb+zC5sKAAdrYS5R3WxqLETKNCZSUqk="
+        },
+        {
+          "plaintext": "user: tom\npassword: secret\n",
+          "ciphertext": "BzMyyGSnbrvJX6saBRwZLW/HKFCyRnoeFjJ23sYJJpg="
+        },
+        {
+          "plaintext": "пароль: 密码 \uD83D\uDD11\n",
+          "ciphertext": "lJ8+gZw4ucbKTigCE/f5fKX/ZICXYGRBc9faFo8uN6A="
+        },
+        {
+          "plaintext": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+          "ciphertext": "dkQa1jfrZbpofs4m8eC8GobmYuV3MPcOmHqPBQPbRS8E4bFXAStXwqOukw4URpPmxAeaCuMu/+Wz5o91roPKLveBuUZ8OQbJjpz4ob2bT+nEH6eA0FIlTY8sGOE+UKd29R+w9Qu3iH5wFlKypqFMaJ+z8+xFfq5MtLmLLLHUNJ5UBX+6HkwIhEULwjOU0A1PVF4LIyFDsPowf/sNN5U5ClmuxEF5vrJkVwfJ9qHSSxXvGhtpwNWtFitTf2iblFGNq4nSFmWotS6lqUg44bKEE8eZDMTRhMVSlV9wzZS1Tr0PXIdGhvRrdLWk0r3+OCoynfF1aBEOlDZ0THxFMqCWaxOIlsflfCfB/m3TXfG+GnX77dQ7bW73DfkfuWuTJ0Hp/AWFbNvUJSxQ47ZqwqX+gJChj1N7R0peXqxLG+uRHxRQDt+eeJ12R1JAH/4ZHZrXiD+oRME9764lKHdueIaTq+mT5rf5LYNE5UlFuFdBA4UYiMc2cGmx0dKC32RyTUd5bGRYZ/p0IgUhe1Ix31KXfmNMdxZRnNnD/LDf9gZz/OXMrYFgr+s7zpoPsMSYa0756RGAYjlIU2qZ+Dv6ofPDFwPIMU7m7ZbEyZoRosLZQogu5BxJv8d8XaZHs4v71H1rSa5K3j2tEOetAcWFTDXgLtPmgQeOSD6rBrEzMqUB7uXcxhsnjUK22CS+t4RX5UaL2U8Q0a/c1nnfJxf0mOj5wEO/l7DpwMrlL4ssjtSyUqAPojVVkQ2XdGCPsG+RZEc37qEe9j/vZQ1CudggvUGwFV48xgaTpDfyo81776ZdfmHwMNAdrVn3sFEl0KJOgdyuofqewnfi4kDecCO3p9ZT6p+MHVDC/X1LLNSvXaiTJemiAuODRuS1N1rH+5vpov223/scbOfNebyCnUSUJy9TS+B/Rnqs3/jb0fmLcIMPPArc6v/SOhDjSzk9+AfJvM++yWD7Ea2BBWikIL4VFfnIxsPZPqheVUTKsCEn3AQMmTC4DeAxvfK9GhLU3i8qbdYXSFm+p/F5TZnVi5Dp3nHo1mzKbAVUrh5y0TjVCDIA0nPPbANsmc+zoCShgPECmP3H3AvJ1YBZfGJM2Q/2+4jsERZM0Bd3tvwL9mBCWUzbyQzp/Xp/bsLTopV3zrCWmnScB/yiXnnS7fa8W0T20qyuNIyG4utWPz3c4r75GOn1MLoZtVqognLrWwLB+YdDpJ9g3w+ndTbXwt8qQjMSZOzK/vda36u99gGnEXNvh5jbl21CGHCSVDoic8UOJxBW5Qol5hCGOVOWsGcHTkYjdGobrEklUNaToiLWdhwfriUi7ut44Rb3Tg9RSMm7OlyNXMk2"
+        }
+      ],
+      "names": [
+        {
+          "name": "website.com",
+          "encoded": "d2d88nutt5qZlL1BRFzIjQ=="
+        },
+        {
+          "name": "a",
+          "encoded": "9WKRW-fBwtq87UoLPPQnJQ=="
+        },
+        {
+          "name": "folder",
+          "encoded": "x6GtPMJZFy3XLFuVs2UpYw=="
+        },
+        {
+          "name": "ключ",
+          "encoded": "LbIJnH6-xyBxHiit9wZepg=="
+        },
+        {
+          "name": ".hidden",
+          "encoded": "PjAptgLzZRedOsmmgCAuOA=="
+        },
+        {
+          "name": "name with spaces",
+          "encoded": "se0lzwA-jhMHQ3mqt4QBm7bPuSav1o-gztetoaM4Op0="
+        }
+      ]
+    },
+    {
+      "password": "пароль \uD83D\uDD11",
+      "initialisationData": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+      "contents": [
+        {
+          "plaintext": "",
+          "ciphertext": "Jjf+OGsMaSlyrBv2l1GFvA=="
+        },
+        {
+          "plaintext": "a",
+          "ciphertext": "/wLAAyXTDVbtLsnlRwUn2w=="
+        },
+        {
+          "plaintext": "0123456789abcdef",
+          "ciphertext": "JCQbvfKU9n69U8zCxDjQkbGYcFl+PU9VCgwAwov4LO8="
+        },
+        {
+          "plaintext": "user: tom\npassword: secret\n",
+          "ciphertext": "kNXX+yX1buboCvoziWsqeRxOp77AnN7VOH4+lr0FutU="
+        },
+        {
+          "plaintext": "пароль: 密码 \uD83D\uDD11\n",
+          "ciphertext": "+1nK9IWXvyneFirlTN7Ntv0KYHSIfIeyclqus77MOOY="
+        },
+        {
+          "plaintext": "0123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789012345678901234567890123456789",
+          "ciphertext": "8p2/roFRFlp/8jXWAby4G8QMlyzgNlk0avOaQmVvr1oSjtKRVMlyhZ+B4sdgt6qAu9HeM1hkyeZdVBDoePvLAVBpqaiQZMIivxH1Ckt5x7+9X+pyAVwMbsTLQLE//dV2RAWpH2KNOXLzhQsoGFD+mpwaiD1MpLhObtSlwMAncWNwCX5SxWiWnPl1p07n4k/zd3/zT9rhpAvxQvjf+rGhVvN/OvluEMjoQVJW3mxcnuXRPeh+0sBGGkrSKlHANIasifc7l7/yXzDZmGMaSFMC/wQuhKvEWSx6oZkIW0zQReQvmq8uiaE/L+e6wFtYcMwHm47+WbGzaxerGZ57n0vRLF5iJGaoi7d5BPwWNzCymV40dgOtepBPVZcZ0SVzWsihVN9p3UY9QDLS9LmLWymXqhXasJwMG/M2ASMBzFhZZ/IIunnC3JIsxBIGVcIs9TVvNjwtpkPAB4bdas+od0+VkcWqKM9sy8PUSmgiI+enUiTr2cxhBLewbx7UqgT79VyDtCaJscV7bHapu1OE/7nPO4w9Kea24cb5pWTEBW631tbVuClSRZjPlyb2zQOOSMzXdjpQDiLykoLq/V1gqODMyBE8FVq3xTYIyVErhDdjkOhmaU8Y1OA3Gdy6oygtudPzEWgJHyWcEw7Jk8as8FyZJebVzRu+kXNxdmsWLlhffmMn4ES6zkb4FiLcfH+ivQwWl4A/wX+nKbbya2Eds7LxY3AjrWxhTUXJ+HzT61ahIYjiK0wNI9brC90DmBy2pGklPh89MpJWMdZm1Vm4ejztwKdLX5bifOj/0CAKBpJWi9yUCuO5Svnfi2KuUUSxBigEGgau7C83vvitwvnZ8VVhJJuR4KVQYleUCRUYXaujxzBlJJZsxCka1mD+8Hmvm5A8xM6UIbKcbT0XMNvaddj+poQ9x1GCwoF74qP1ckkzC7UYettHdnj0yA5m9HvUO6HshIaR9qeb5cLlu2kREnwY6coPEFMRxv083plsV/0Kk0qcTg1iQZAUV2qTaV4oxVcWBwk4CxXoDyMXIUjmjvkZlNcSsbIWBFNBE2Q0/aiEdUv2QMZFEqn7IhrRlEs5gEDBmvVvOPUe1uSGMBiTq4+KJwkvqz1Feyeg4KPGPaGzwIhWWZWsWxqDJPwRYNZlp0VkXWEyU6DkPk4oz6JHX5yHGVI8Ccjm406SprcNk4f04spEnoLWvji0DwUGxDU+WdEruAnKKRPeQo9kyLGDiCLU3FmyWkGDSgm8QGN8yB7oOt0J5A+N/b1PAH/SWtRLmkkeDfdxFh91Nm+JpKkk6u9P/y7evpfH8ZBhjJbv6aR3ru9SamWR7JhOAw0dk3Mw8gjd"
+        }
+      ],
+      "names": [
+        {
+          "name": "website.com",
+          "encoded": "JdNgvfvKA09Z4eM1bw44RQ=="
+        },
+        {
+          "name": "a",
+          "encoded": "_wLAAyXTDVbtLsnlRwUn2w=="
+        },
+        {
+          "name": "folder",
+          "encoded": "F0aTlvGA5yaumicalXYSqg=="
+        },
+        {
+          "name": "ключ",
+          "encoded": "XW4XFhvQOXEnq-9NNU2ZFg=="
+        },
+        {
+          "name": ".hidden",
+          "encoded": "PMMAYeawMWdh8-6357JANg=="
+        },
+        {
+          "name": "name with spaces",
+          "encoded": "8nFttS-BMm27i3hnjL6pSFbWdaP7D3KJZCNig6ZqUg4="
+        }
+      ]
+    }
+  ],
+  "vault": {
+    "password": "pa$$w0rd",
+    "entries": [
+      {
+        "path": "/website.com",
+        "content": "user: tom\npassword: secret\n"
+      },
+      {
+        "path": "/folder/nested.entry",
+        "content": "password: nested\n"
+      },
+      {
+        "path": "/folder/deeper/ключ",
+        "content": "пароль: 密码 \uD83D\uDD11\n"
+      },
+      {
+        "path": "/.hidden",
+        "content": "hidden: yes\n"
+      },
+      {
+        "path": "/empty",
+        "content": ""
+      }
+    ]
+  }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "pwd-core"
+description = "Vault format, key derivation and encryption for pwd. No I/O."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "pwd_core"
+
+[dependencies]
+aes.workspace = true
+base64.workspace = true
+cbc.workspace = true
+getrandom.workspace = true
+pbkdf2.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+thiserror.workspace = true
+zeroize.workspace = true
