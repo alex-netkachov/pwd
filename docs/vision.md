@@ -86,7 +86,7 @@ The browser and the terminal app run the same `core` code, one compiled to WebAs
 
 ## Features
 
-The terminal app keeps everything the current C# app does. The web app covers daily use, and the server is storage and sync only.
+The terminal app keeps everything the former C# app did. The web app covers daily use, and the server is storage and sync only.
 
 ### Terminal app (`pwd`)
 
@@ -105,8 +105,8 @@ The terminal app keeps everything the current C# app does. The web app covers da
 
 ### Web app
 
-- Built on the asljs editor shell (`asljs-ui-editor`): the activity bar with the file tree, the editor's search, entries in tabs. Source in `rs/web`, bundled with Vite and embedded in the `pwd` binary.
-- Unlock with the master password: the page derives the key with the browser's Web Crypto PBKDF2 and decrypts with `pwd-core` and `pwd-entry` compiled to WebAssembly (`rs/crates/wasm`). The password and the key never leave the page.
+- Built on the asljs editor shell (`asljs-ui-editor`): the activity bar with the file tree, the editor's search, entries in tabs. Source in `web/`, bundled with Vite and embedded in the `pwd` binary.
+- Unlock with the master password: the page derives the key with the browser's Web Crypto PBKDF2 and decrypts with `pwd-core` compiled to WebAssembly (`crates/wasm`). The password and the key never leave the page.
 - Entries work as in the terminal app: Enter on a name copies the value (cleared after 10 seconds), Enter on a value opens a multi-line editor (Ctrl+Enter saves, Esc cancels), F2 renames, Shift+arrows move and nest, the last row adds a property, `***` generates a password, Alt+R shows passwords (Ctrl+R reloads the page in browsers).
 - Search covers names, property names and non-secret values.
 - Changes made in the terminal app appear in the page, and the other way round.
@@ -206,7 +206,7 @@ Open questions:
 - [ ] Terminal UI style: line-based REPL (`rustyline`, like today) or full-screen (`ratatui`)?
 - [ ] Web framework for the SPA: Svelte, Solid, or plain TypeScript?
 - [ ] v2 key derivation: Argon2id, or PBKDF2 so the browser's built-in crypto can run it fast?
-- [ ] Where the code lives: `rs/` in this repo, or a new repo?
+- [x] Where the code lives: this repository; the C# app was removed (it remains in the git history).
 - [ ] Git conflicts between machines: merge automatically when different files changed, and ask otherwise?
 
 Later: an always-on server, for example a Raspberry Pi. Ideas already discussed: Tailscale-only access, a hardened and sandboxed service, signed releases with a `pwd verify-server` check, secure boot with dm-verity, and a signed-loader browser extension that runs only code signed with an offline key. The design keeps this open, because the server never needs keys.

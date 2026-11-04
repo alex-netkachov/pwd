@@ -1,2 +1,0 @@
-# Encrypted test vault: raw ciphertext, never convert line endings.
-crates/core/tests/data/v1-vault/** binary

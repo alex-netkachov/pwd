@@ -1,6 +1,5 @@
-# dotnet build folders
-bin
-obj
+# Rust build output
+/target
 
 # popular editors
 .idea

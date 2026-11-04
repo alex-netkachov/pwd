@@ -1,106 +1,132 @@
 # pwd
 
-`pwd` is a cross-platform console-based password manager.
+`pwd` is a cross-platform password manager for the terminal and the browser.
 
-It helps you protect passwords and other sensitive information such as
-keys or notes by placing them in AES-encrypted files.
+It keeps passwords, keys and notes in AES-encrypted files, one file per
+entry, in an ordinary folder that you can sync with git.
 
-Main features:
+- **Encrypted names and contents**: AES-256 with a key derived from your
+  password (PBKDF2-SHA256, 600,000 rounds).
+- **Terminal app**: a full-screen text UI with a file tree, search,
+  copying to the clipboard and in-place editing.
+- **Web app**: the same vault in the browser, served on `127.0.0.1` by the
+  same program. The browser decrypts with WebAssembly; the password and the
+  key never leave the page.
+- **Portable**: one executable for Windows, macOS or Linux, with the web
+  app built in.
+- **History**: run it in a git clone and it offers to pull at start and to
+  commit and push at exit.
 
-- Encrypts your passwords, keys, and notes with AES.
-- Provides a command-line tool (REPL) for accessing and managing encrypted files.
-- Cross-platform, meaning it functions wherever .NET is supported (Windows,
-  macOS, Linux).
-- Free from vendor lock-in: the encrypted files can be managed with well-known
-  open-source tools such as OpenSSL.
-- Portable: no installation required.
-- Minimum dependencies, open-source.
+The design, the security model and the roadmap are in
+[docs/vision.md](docs/vision.md).
 
-## Requirements
+## Build
 
-Latest [.NET Runtime](https://dotnet.microsoft.com/download).
+You need [Rust](https://rustup.rs/), [Node.js](https://nodejs.org/) and the
+WebAssembly tools:
 
-## Install
-
-Download the portable executable for your platform from the
-[releases](https://github.com/alex-netkachov/pwd/releases) page
-or clone this repository.
-
-```PowerShell
-git clone https://github.com/alex-netkachov/pwd.git
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.130   # same as the wasm-bindgen crate
 ```
+
+Build the web app, then the executable, which embeds it:
+
+```sh
+cd web
+npm install
+npm run build
+cd ..
+cargo build --release
+```
+
+The executable is `target/release/pwd` (`pwd.exe` on Windows). Without the
+web app built, `pwd` still works; `/web` then shows a page saying how to
+build it.
 
 ## Run
 
-In the terminal application (such as
-[Windows Terminal](https://github.com/microsoft/terminal), Command Prompt,
-xterm, etc.), navigate to the folder where you want to store your
-password files, and either execute the downloaded file or run 
-`pwd.ps1` from the cloned repository.
+In the folder that holds (or will hold) your vault:
 
-```pwsh
-C:\Users\User> mkdir Tools
-C:\Users\User> cd Tools
-C:\Users\User\Tools> git clone https://github.com/alex-netkachov/pwd.git
-C:\Users\User\Tools> cd ..
-C:\Users\User> mkdir Passwords
-C:\Users\User> cd Passwords
-C:\Users\User\Passwords> ..\Tools\pwd\pwd.ps1
-Determining projects to restore...
-...
-Password: 
+```sh
+pwd            # the terminal app
+pwd serve      # only the web app; prints the address to open
 ```
 
-## Quickstart
+A folder without `pwd.json` becomes a new vault after you confirm the
+password.
 
-In the terminal application navigate to the folder where you want to store
-your password-protected files and run the tool.
+`pwd` is also a shell built-in (and a PowerShell alias of `Get-Location`),
+so start the executable by its path, for example `./pwd` or
+`C:\Tools\pwd.exe`, or give it another name on your `PATH`.
 
-1. When the tool asks, type the password and then confirm it.
-2. Type `.add website.com` to add an encrypted file.
-3. Type `user: tom` press `Enter`, type `password: secret` press `Enter`
-   and then press `Enter` on the empty line.
-4. Type `web` and press TAB to autocomplete, then press `Enter`.
-5. Now copy the password by typing `.ccp` and pressing `Enter`.
-   The clipboard content will be cleared in 10 seconds.
-6. Go back to the file list by typing `..`.
-7. Type `.edit` to edit the file in the default text editor. If
-   the environment variable `EDITOR` is not set, specify the editor
-   executable after the command as follows: `.edit notepad` or
-   `.edit vim`. Save and exit when you finish. Confirm overwriting.
-8. Quit anytime by typing `.quit`.
+## Terminal app
 
-## Commands
+| Keys | |
+| --- | --- |
+| Ctrl+E / Ctrl+F | files / search (names and non-sensitive values) |
+| typing in the file tree | jumps to the item starting with the text |
+| → ← ↑ ↓ | open folders and entries, go back, move |
+| Enter on a property name | copies its value for 10 seconds |
+| → then Enter on a value | edits it (Ctrl+Enter or Ctrl+S saves, Esc cancels) |
+| F2 | renames the property |
+| Shift+arrows | move a property, nest it deeper or shallower |
+| the last row | adds a property |
+| Ctrl+R | shows or hides sensitive values |
+| Del | deletes the entry |
+| Ctrl+L / Ctrl+Q | lock / quit |
 
-The list of available commands depends on the context. For example, in
-the folder context, you can list files or open them, while in the file
-context, you can edit the file's content or copy fields.
+Commands, typed after `/`: `/add name`, `/edit [editor]`, `/rename name`,
+`/rm`, `/export path`, `/web`, `/lock`, `/quit`, `/help`. `***` in a value
+becomes a generated password.
 
-Contexts:
+## Entries
 
-- [session](pwd/res/context_session_help.txt)
-- [file](pwd/res/context_file_help.txt)
-- [new file](pwd/res/context_new_file_help.txt)
+An entry is YAML: properties, nested properties and multi-line values.
 
-## Technicalities
+```yaml
+user: tom
+password: '*Xq4%rT8...'
+url: https://example.com
+notes: |-
+  Recovery codes are in the safe.
+```
 
-Both the entry names and content are encrypted with AES 256-bit CBC
-and then encoded with Base64Url (RFC 4648).
+- A property whose name contains `password`, `secret` or `token` is
+  sensitive: its value is masked on screen and never searched.
+- Content that is not YAML is binary: it can only be exported (`/export` in
+  the terminal app, Download in the browser).
 
-While copying text to the clipboard `clip.exe` is used for Windows and WSL,
-`pbcopy` is for mac, and `xsel` is for Linux.
+## File format
 
-When the tool starts, it verifies that all files can be decrypted and confirms
-they are valid YAML files.
+The format is the one of the original C# version of `pwd`, so existing
+vaults open unchanged:
 
-If something goes wrong with the main app, there are fallback scripts that
-can be used to decrypt and encrypt files manually. They are located in the
-`scripts` folder.
+- `pwd.json` holds an 8-byte salt and a 16-byte IV.
+- The key is PBKDF2-HMAC-SHA256 of the password, 600,000 rounds.
+- Names and contents are AES-256-CBC with PKCS7 padding; each path segment
+  is the Base64Url of its encrypted name.
 
-The release binaries are versioned as YEAR.MONTH.DAY.BUILD.
+A stronger format (authenticated encryption, a fresh nonce per file) is
+planned; see [docs/vision.md](docs/vision.md).
 
-According to <https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html>
-the number if iterations for PBKDF2 is 600,000.
+## Development
+
+```sh
+cargo test          # all crates
+cargo clippy --all-targets
+cd web && npm run check
+```
+
+| Crate | |
+| --- | --- |
+| `crates/core` | file format, encryption, and the entry rules (no I/O) |
+| `crates/store` | encrypted files on disk |
+| `crates/vault` | plain names over core and store |
+| `crates/server` | the local web server (no keys) |
+| `crates/cli` | the `pwd` executable |
+| `crates/wasm` | core for the browser |
+| `web/` | the web app |
 
 ## Motivation
 
@@ -114,42 +140,16 @@ management software:
   and it should work.
 - It should be truly cross-platform: it must run on Windows, Linux, and
   Mac with the same user experience.
-- It should be usable in environments where nothing can be installed
-  beyond the standard software.
 - It should maintain a history of changes. This history doesn't need to
   be immediately accessible, but it should be possible to trace things
   backward if something goes wrong.
 - It should be decentralized. I use several Windows and Mac machines
   simultaneously and would like to make changes and merge them without
   hassle.
-- It should be programmable and flexible to support different workflows.
 - Its data format should be human-readable and manually manageable if
   necessary.
-- The solution should come from a company that has been around for
-  a while, like 10 years or more, and it should be open-source. I
-  do not want to be compelled to switch again because someone decided
-  to retire or sell the business to a competitor.
+- It should be open-source, so that I am never compelled to switch because
+  someone decided to retire the product.
 
-Unfortunately, I couldn’t find a tool that met all these requirements.
-However, it was possible to combine several tools to achieve the desired
-outcome. The guide on using Git, Vim, OpenSSL, and rsync together for
-password management constituted the first version of this project.
-
-These tools run on all platforms, are open-source, and have been
-around for a while. They are also well-known and well-documented, so
-there is no vendor lock-in. The only downside is that using them
-this way is quite cumbersome. I had to write a few scripts to automate
-the most common tasks.
-
-`pwd` is an amalgamation of a few simple scripts that I've developed
-while automating my daily password management tasks. It can be used
-simultaneously with these tools to manage passwords. It is not
-a replacement for them but rather a wrapper that facilitates their
-use.
-
-## References
-
-- YAML - <https://yaml.org/>
-- openssl - <https://www.openssl.org/>
-- git - <https://git-scm.com/>
-- .net - <https://dotnet.microsoft.com/>
+`pwd` started as a few scripts around git and OpenSSL and grew into this
+tool.

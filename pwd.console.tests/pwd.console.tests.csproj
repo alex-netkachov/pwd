@@ -1,9 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <Import Project="$(ProjectDir)..\Library.Tests.targets" />
-  <PropertyGroup>
-    <RootNamespace>pwd.console</RootNamespace>
-  </PropertyGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\pwd.console\pwd.console.csproj" />
-  </ItemGroup>
-</Project>
