@@ -5,6 +5,8 @@ pub mod path;
 
 use std::io;
 
+use pwd_core::entry::Content;
+pub use pwd_core::entry::NotYaml;
 use pwd_core::v1::{
     parse_config, write_config, Cipher, ConfigError, DecryptError, InitialisationData,
 };
@@ -30,7 +32,10 @@ pub enum VaultError {
     Io(#[from] io::Error),
     #[error(transparent)]
     Decrypt(#[from] DecryptError),
-    /// The entry decrypts, but is not YAML; it can only be exported.
+    /// The entry is text, but not YAML; it can be viewed and exported.
+    #[error("the entry is not YAML: {0}")]
+    NotYaml(NotYaml),
+    /// The entry decrypts, but is not text; it can only be exported.
     #[error("the entry is a binary file of {0} bytes")]
     Binary(usize),
 }
@@ -139,15 +144,27 @@ impl<S: Store> Vault<S> {
             .map(|e| e.kind))
     }
 
-    /// A YAML entry's text; `VaultError::Binary` for any other content.
+    /// A YAML entry's text; `VaultError::NotYaml` for other text and
+    /// `VaultError::Binary` for anything else.
     pub fn read(&self, path: &[String]) -> Result<Zeroizing<String>, VaultError> {
         let mut bytes = self.read_bytes(path)?;
-        if !pwd_core::entry::is_yaml(&bytes) {
-            return Err(VaultError::Binary(bytes.len()));
+        match pwd_core::entry::classify(&bytes) {
+            Content::Yaml => {}
+            Content::Text(e) => return Err(VaultError::NotYaml(e)),
+            Content::Binary => return Err(VaultError::Binary(bytes.len())),
         }
         let text = String::from_utf8(std::mem::take(&mut *bytes))
             .map_err(|_| VaultError::Decrypt(DecryptError::NotUtf8))?;
         Ok(Zeroizing::new(text))
+    }
+
+    /// An entry's text, YAML or not; `VaultError::Binary` for content that
+    /// is not text.
+    pub fn read_text(&self, path: &[String]) -> Result<Zeroizing<String>, VaultError> {
+        let bytes = self.read_bytes(path)?;
+        pwd_core::entry::text(&bytes)
+            .map(Zeroizing::new)
+            .ok_or(VaultError::Binary(bytes.len()))
     }
 
     /// An entry's decrypted bytes, whatever they hold; for exporting.
@@ -251,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    fn binary_entries_are_read_only_as_bytes() {
+    fn other_entries_are_read_as_text_or_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let vault = Vault::create(FolderStore::new(dir.path()), "secret").unwrap();
         let photo: &[u8] = b"\x89PNG\0\x01";
@@ -263,7 +280,15 @@ mod tests {
         ));
         assert!(matches!(
             vault.read(&p(&["note"])),
-            Err(VaultError::Binary(9))
+            Err(VaultError::NotYaml(NotYaml { line: Some(1), .. }))
+        ));
+        assert_eq!(
+            vault.read_text(&p(&["note"])).unwrap().as_str(),
+            "just text"
+        );
+        assert!(matches!(
+            vault.read_text(&p(&["photo"])),
+            Err(VaultError::Binary(6))
         ));
         assert_eq!(&*vault.read_bytes(&p(&["photo"])).unwrap(), photo);
     }

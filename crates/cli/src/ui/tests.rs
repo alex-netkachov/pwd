@@ -578,3 +578,29 @@ fn binary_entries_can_only_be_exported() {
     type_text(&mut ui, &format!("/export {}\n", out.display()));
     assert!(ui.status.as_deref().unwrap().contains("already exists"));
 }
+
+#[test]
+fn text_entries_that_are_not_yaml_are_shown_with_the_reason() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut ui = ui(dir.path(), FakeClipboard::default(), "");
+    reopen(dir.path())
+        .write_bytes(&p(&["notes"]), b"user: tom\r\nremember the milk\r\n")
+        .unwrap();
+    reopen(dir.path())
+        .write_bytes(&p(&["old"]), b"caf\xe9 \x80 5")
+        .unwrap();
+    ui.changes.bump();
+    ui.on_tick();
+
+    ui.on_key(ctrl('f'));
+    type_text(&mut ui, "notes\n");
+    assert_eq!(ui.focus, Focus::Search, "a text entry does not open");
+    assert!(ui.status.as_deref().unwrap().contains("/export"));
+    assert!(shows(&ui, "Not a YAML entry: line 2:"));
+    assert!(shows(&ui, "remember the milk"));
+
+    press(&mut ui, &[KeyCode::Esc]);
+    type_text(&mut ui, "old\n");
+    assert!(shows(&ui, "Not a YAML entry: the text is not"));
+    assert!(shows(&ui, "café € 5"));
+}

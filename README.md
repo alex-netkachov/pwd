@@ -94,7 +94,9 @@ notes: |-
 
 - A property whose name contains `password`, `secret` or `token` is
   sensitive: its value is masked on screen and never searched.
-- Content that is not YAML is binary: it can only be exported (`/export` in
+- Text that is not YAML (UTF-8 or ANSI, no control characters other than tabs
+  and line breaks) is shown as it is, read-only, with the line and reason YAML
+  parsing fails. Anything else is binary. Both can be exported (`/export` in
   the terminal app, Download in the browser).
 
 ## File format

@@ -21,7 +21,7 @@ use std::time::Duration;
 
 use pwd_server::Changes;
 use pwd_store::FolderStore;
-use pwd_vault::{path, EntryKind, Vault, VaultError};
+use pwd_vault::{path, EntryKind, NotYaml, Vault, VaultError};
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use zeroize::Zeroizing;
 
@@ -271,7 +271,17 @@ impl Ui {
         self.vault.read(&self.selected_file()?).ok()
     }
 
-    /// The size of the selected entry when it is binary (not YAML), which
+    /// The selected entry's text and why it is not YAML, when it is text
+    /// but not a YAML entry; it is shown as it is.
+    pub fn plain_text(&self) -> Option<(Zeroizing<String>, NotYaml)> {
+        let file = self.selected_file()?;
+        match self.vault.read(&file) {
+            Err(VaultError::NotYaml(e)) => Some((self.vault.read_text(&file).ok()?, e)),
+            _ => None,
+        }
+    }
+
+    /// The size of the selected entry when it is binary (not text), which
     /// can only be exported.
     pub fn binary_size(&self) -> Option<usize> {
         match self.vault.read(&self.selected_file()?) {
@@ -303,6 +313,12 @@ impl Ui {
     fn open_content(&mut self) {
         if self.binary_size().is_some() {
             self.status = Some("A binary entry can only be exported: /export path".to_owned());
+            return;
+        }
+        if let Some((_, e)) = self.plain_text() {
+            self.status = Some(format!(
+                "Not a YAML entry ({e}); it can only be viewed and exported: /export path"
+            ));
             return;
         }
         self.focus = Focus::Content;

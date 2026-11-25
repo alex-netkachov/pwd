@@ -226,10 +226,25 @@ fn render_content(ui: &Ui, frame: &mut Frame, area: Rect) {
         frame.render_widget(block(title, false), area);
         return;
     }
+    if let Some((text, problem)) = ui.plain_text() {
+        let mut lines = vec![
+            Line::from(format!("Not a YAML entry: {problem}.").yellow()),
+            Line::from("It is shown as it is and can be exported with /export path.".dim()),
+            Line::raw(""),
+        ];
+        lines.extend(text.lines().map(|l| Line::raw(l.to_owned())));
+        frame.render_widget(
+            Paragraph::new(lines)
+                .wrap(ratatui::widgets::Wrap { trim: false })
+                .block(block(title, focused)),
+            area,
+        );
+        return;
+    }
     let Some(text) = ui.text() else {
         let message = match ui.binary_size() {
             Some(size) => format!(
-                "Binary file, {size} bytes.\n\nIt is not a YAML entry, so it can only be \
+                "Binary file, {size} bytes.\n\nIt is not text, so it can only be \
                  exported:\n/export path writes it, decrypted, to a new file."
             ),
             None => "Cannot decrypt this entry.".to_owned(),

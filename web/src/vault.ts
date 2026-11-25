@@ -23,7 +23,19 @@ export class WrongPassword extends Error {
   }
 }
 
-/** The entry decrypts, but is not YAML: it can only be downloaded. */
+/** The entry is text, but not YAML: it can be viewed and downloaded. */
+export class TextEntry extends Error {
+  constructor(
+    readonly text: string,
+    /** Why it is not YAML. */
+    readonly reason: string,
+    readonly version: string,
+  ) {
+    super(`Not a YAML entry: ${reason}.`);
+  }
+}
+
+/** The entry decrypts, but is not text: it can only be downloaded. */
 export class BinaryEntry extends Error {
   constructor(
     readonly size: number,
@@ -140,12 +152,17 @@ export class Vault {
     return this.items.find(item => display(item.path) === key);
   }
 
-  /** A YAML entry; throws `BinaryEntry` for any other content. */
+  /** A YAML entry; throws `TextEntry` for other text and `BinaryEntry` for anything else. */
   async read(path: readonly string[]): Promise<Entry> {
     const { bytes, version } = await this.api.read(this.encrypt(path));
     const plain = this.#session.decryptBytes(bytes);
     try {
-      if (!pwd.isYaml(plain)) throw new BinaryEntry(plain.length, version);
+      if (!pwd.isYaml(plain)) {
+        const reason = pwd.notYaml(plain);
+        const text = pwd.textOf(plain);
+        if (reason !== undefined && text !== undefined) throw new TextEntry(text, reason, version);
+        throw new BinaryEntry(plain.length, version);
+      }
       return { text: new TextDecoder('utf-8', { fatal: true }).decode(plain), version };
     } finally {
       plain.fill(0);

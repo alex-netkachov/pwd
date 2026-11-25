@@ -151,3 +151,9 @@ body {
   font-family: system-ui, sans-serif;
   color: #444;
 }
+
+.pwd-plain {
+  margin: 0 0 1em;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}

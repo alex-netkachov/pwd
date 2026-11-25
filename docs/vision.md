@@ -70,7 +70,7 @@ The browser and the terminal app run the same `core` code, one compiled to WebAs
 
 | Crate | Role | Runs in |
 | --- | --- | --- |
-| `core` | File format (v1, later v2), key derivation, encrypt and decrypt names and content, password check, `zeroize`; and the entry rules (`core::entry`): YAML or binary, sensitive properties, masking, search text, property editing, password generator. No I/O. | Terminal app, browser |
+| `core` | File format (v1, later v2), key derivation, encrypt and decrypt names and content, password check, `zeroize`; and the entry rules (`core::entry`): YAML, other text or binary, sensitive properties, masking, search text, property editing, password generator. No I/O. | Terminal app, browser |
 | `store` | `Store` trait over opaque (encrypted) names and bytes: `FolderStore` (local files, atomic writes, never replaces `pwd.json`) and later `HttpStore`. No crypto. | Terminal app, server, browser |
 | `vault` | Plain-path API (`list`, `read`, `write`, `rename`, `delete`) combining `core` and a `Store`; opening, creating and password check | Terminal app, browser |
 | `core-wasm` | `wasm-bindgen` wrapper exposing `core` and `HttpStore` to the web app | Browser |
@@ -127,7 +127,7 @@ The terminal app keeps everything the former C# app did. The web app covers dail
 
 - Entries are YAML: `key: value` properties, nested properties, and multi-line values as `|-` blocks, read by a small built-in parser.
 - A property is sensitive when its name contains `password`, `secret` or `token` (any case): its value is masked on screen (also every line of a multi-line value) and never searched.
-- Content that is not a YAML entry (not UTF-8 text, or not a mapping of properties) is binary: it is shown as "binary, N bytes" and can only be exported (`/export path` in the terminal app, Download in the browser). Values the apps write are quoted when YAML would otherwise misread them, so entries stay valid YAML.
+- Text that is not a YAML entry (UTF-8 or ANSI without control characters other than tabs and line breaks, but not a mapping of properties) is shown as it is, read-only, with the first wrong line and the reason. Any other content is binary: it is shown as "binary, N bytes". Both can only be exported (`/export path` in the terminal app, Download in the browser). Values the apps write are quoted when YAML would otherwise misread them, so entries stay valid YAML.
 - These rules live in `pwd-core` (`core::entry`), so the terminal app and the browser apply exactly the same ones.
 - Names and folders starting with `.` or `_` are hidden by default, as today.
 - Secrets never appear in logs.

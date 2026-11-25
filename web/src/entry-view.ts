@@ -11,7 +11,7 @@
 
 import { ConflictError } from './api.ts';
 import { copySecret } from './clipboard.ts';
-import { BinaryEntry, display, type Vault } from './vault.ts';
+import { BinaryEntry, display, TextEntry, type Vault } from './vault.ts';
 import * as pwd from './wasm/pwd_wasm.js';
 
 export interface EntryViewOptions {
@@ -61,6 +61,9 @@ export function entryView(options: EntryViewOptions): EntryView {
   let revealed = false;
   /** The size of a binary entry, which can only be downloaded. */
   let binary: number | null = null;
+  /** Text that is not YAML, and why: it can be viewed and downloaded. */
+  let plain: { text: string; reason: string } | null = null;
+  const readOnly = () => binary !== null || plain !== null;
   /** A name being typed in a row: renaming a property or adding one. */
   let naming: { line: number | null; input: HTMLInputElement } | null = null;
   let dialog: HTMLDialogElement | null = null;
@@ -110,10 +113,17 @@ export function entryView(options: EntryViewOptions): EntryView {
     try {
       ({ text, version } = await vault.read(path));
       binary = null;
+      plain = null;
       render();
     } catch (e) {
-      if (e instanceof BinaryEntry) {
+      if (e instanceof TextEntry) {
+        binary = null;
+        plain = { text: e.text, reason: e.reason };
+        version = e.version;
+        render();
+      } else if (e instanceof BinaryEntry) {
         binary = e.size;
+        plain = null;
         version = e.version;
         render();
       } else {
@@ -140,7 +150,7 @@ export function entryView(options: EntryViewOptions): EntryView {
     }
   }
 
-  /** Saves a binary entry, decrypted, to the browser's downloads. */
+  /** Saves an entry that is not YAML, decrypted, to the browser's downloads. */
   async function download(): Promise<void> {
     try {
       const bytes = await vault.readBytes(path);
@@ -163,16 +173,34 @@ export function entryView(options: EntryViewOptions): EntryView {
     const info = el(
       'p',
       'pwd-binary',
-      `Binary file, ${size} bytes. It is not a YAML entry, so it can only be downloaded.`,
+      `Binary file, ${size} bytes. It is not text, so it can only be downloaded.`,
     );
     const button = el('button', 'pwd-button', 'Download');
     button.addEventListener('click', () => void download());
     rows.replaceChildren(info, button);
   }
 
+  function renderPlain(shown: { text: string; reason: string }): void {
+    title.textContent = display(path);
+    reveal.hidden = true;
+    const info = el(
+      'p',
+      'pwd-binary',
+      `Not a YAML entry: ${shown.reason}. It is shown as it is and can be downloaded.`,
+    );
+    const body = el('pre', 'pwd-plain', shown.text);
+    const button = el('button', 'pwd-button', 'Download');
+    button.addEventListener('click', () => void download());
+    rows.replaceChildren(info, body, button);
+  }
+
   function render(): void {
     if (binary !== null) {
       renderBinary(binary);
+      return;
+    }
+    if (plain !== null) {
+      renderPlain(plain);
       return;
     }
     reveal.hidden = false;
@@ -395,7 +423,7 @@ export function entryView(options: EntryViewOptions): EntryView {
 
   root.addEventListener('keydown', event => {
     if (dialog !== null || naming !== null) return;
-    if (binary !== null) {
+    if (readOnly()) {
       if (event.key === 'Delete') void deleteEntry();
       return;
     }
@@ -449,13 +477,13 @@ export function entryView(options: EntryViewOptions): EntryView {
     return part;
   };
   rows.addEventListener('click', event => {
-    if (naming !== null || binary !== null) return;
+    if (naming !== null || readOnly()) return;
     cellOf(event.target);
     render();
     root.focus();
   });
   rows.addEventListener('dblclick', event => {
-    if (naming !== null || binary !== null) return;
+    if (naming !== null || readOnly()) return;
     const part = cellOf(event.target);
     if (adding) startNaming(null, '');
     else if (part?.dataset.column === 'value') editValue();

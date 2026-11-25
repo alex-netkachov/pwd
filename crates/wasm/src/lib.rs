@@ -94,11 +94,28 @@ impl Session {
     }
 }
 
-/// Whether decrypted content is a YAML entry; anything else is binary and
-/// can only be exported (the rule of `pwd_core::entry::is_yaml`).
+/// Whether decrypted content is a YAML entry; other text is shown as it
+/// is and anything else is binary (the rule of `pwd_core::entry::classify`).
 #[wasm_bindgen(js_name = isYaml)]
 pub fn is_yaml(bytes: &[u8]) -> bool {
     pwd_core::entry::is_yaml(bytes)
+}
+
+/// Why decrypted content is not a YAML entry when it is other text;
+/// nothing for a YAML entry or binary content.
+#[wasm_bindgen(js_name = notYaml)]
+pub fn not_yaml(bytes: &[u8]) -> Option<String> {
+    match pwd_core::entry::classify(bytes) {
+        pwd_core::entry::Content::Text(e) => Some(e.to_string()),
+        _ => None,
+    }
+}
+
+/// Decrypted content as text, YAML or not (UTF-8, or else Windows-1252);
+/// nothing for binary content.
+#[wasm_bindgen(js_name = textOf)]
+pub fn decode_text(bytes: &[u8]) -> Option<String> {
+    pwd_core::entry::text(bytes)
 }
 
 // ---- the entry format ------------------------------------------------------
