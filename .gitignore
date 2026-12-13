@@ -5,3 +5,6 @@
 .idea
 .vscode
 *.user
+
+# rq test run logs
+/.rq
