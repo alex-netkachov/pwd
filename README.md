@@ -15,7 +15,8 @@ entry, in an ordinary folder that you can sync with git.
 - **Portable**: one executable for Windows, macOS or Linux, with the web
   app built in.
 - **History**: run it in a git clone and it offers to pull at start and to
-  commit and push at exit.
+  commit and push at exit. Only vault files are committed: anything else in
+  the folder (an export, notes) is listed and left out.
 
 The design, the security model and the roadmap are in
 [docs/vision.md](docs/vision.md).
@@ -62,23 +63,53 @@ so start the executable by its path, for example `./pwd` or
 
 ## Terminal app
 
-| Keys | |
+The keys depend on what has the focus; the bindings are a table in
+`crates/cli/src/keymap.rs`.
+
+| Everywhere | |
 | --- | --- |
-| Ctrl+E / Ctrl+F | files / search (names and non-sensitive values) |
-| typing in the file tree | jumps to the item starting with the text |
-| → ← ↑ ↓ | open folders and entries, go back, move |
-| Enter on a property name | copies its value for 10 seconds |
-| → then Enter on a value | edits it (Ctrl+Enter or Ctrl+S saves, Esc cancels) |
-| F2 | renames the property |
-| Shift+arrows | move a property, nest it deeper or shallower |
-| the last row | adds a property |
-| Ctrl+R | shows or hides sensitive values |
+| Ctrl+F | search (names and non-sensitive values) |
+| Tab / Shift+Tab | move between the bar on the left (↑ files, ↓ search), the list and the entry |
+| Ctrl+L / Ctrl+Q | lock / quit (Ctrl+C quits too, except in an entry) |
+| /help | the keys as a table; Esc closes it |
+
+| File list | |
+| --- | --- |
+| typing | jumps to the item starting with the text |
+| → ← ↑ ↓ | open and close folders, go to the parent, move |
+| Enter | opens the entry |
+| PgUp / PgDn | move a page |
 | Del | deletes the entry |
-| Ctrl+L / Ctrl+Q | lock / quit |
+
+A YAML entry is a read-only tree:
+
+| YAML entry | |
+| --- | --- |
+| ↑ ↓ / PgUp / PgDn | move between properties |
+| → ← | move along the selected row: its name, its value, then the action icons at its right: `+` add a property after this one, `…` more (move, rename, show, delete) |
+| Enter | runs what is selected: renames on the name, edits on the value, opens or closes a property holding others |
+| ← on the name | closes it, or goes to the parent |
+| Ctrl+C | copies the value for 10 seconds |
+| Ctrl+E | edits the value (Ctrl+Enter or Ctrl+S saves, Esc cancels); on the last row, adds a property |
+| Ctrl+R | on a secret, or anything under one: shows or hides that secret |
+| F2 | renames the property |
+| Shift+↑ / Shift+↓ | move the property, with what it holds, past the sibling before or after it |
+| Shift+→ / Shift+← | make it the last child of the sibling before it / put it after its parent |
+| Esc | back to the list |
+
+Text that is not YAML is read-only too:
+
+| Text | |
+| --- | --- |
+| arrows / Home / End / PgUp / PgDn | move the cursor |
+| Ctrl+E | edits the text; while editing, Ctrl+E goes back to reading and asks to save changes |
+| Ctrl+S / Esc | while editing: save / cancel |
+| Ctrl+R | shows or hides the masked secrets |
 
 Commands, typed after `/`: `/add name`, `/edit [editor]`, `/rename name`,
-`/rm`, `/export path`, `/web`, `/lock`, `/quit`, `/help`. `***` in a value
-becomes a generated password.
+`/rm`, `/export path`, `/web`, `/lock`, `/quit`, `/help`. `/add name` creates
+the entry and goes into it to type its first property; Esc before that drops
+it. A value of just `***` becomes a generated password.
 
 ## Entries
 
@@ -92,12 +123,24 @@ notes: |-
   Recovery codes are in the safe.
 ```
 
-- A property whose name contains `password`, `secret` or `token` is
-  sensitive: its value is masked on screen and never searched.
+- A property is sensitive when its name contains `password`, `passwd`,
+  `passphrase`, `passcode`, `secret`, `token` or `credential`, or has `pin`,
+  `pwd`, `cvv`, `cvc`, `key` or `otp` as a word, in any case.
+  Its value and everything under it (nested properties, list items,
+  continuation lines, a multi-line value) are masked on screen and never
+  searched; so is an inline `{...}` value that names a secret, and a secret
+  line inside a multi-line note. Ctrl+R shows one secret, only while its
+  entry is open.
 - Text that is not YAML (UTF-8 or ANSI, no control characters other than tabs
   and line breaks) is shown as it is, read-only, with the line and reason YAML
-  parsing fails. Anything else is binary. Both can be exported (`/export` in
-  the terminal app, Download in the browser).
+  parsing fails. On a line whose part before the first `:` is sensitive, the
+  rest of the line and the more indented lines after it are masked. Anything
+  else is binary. Both can be exported (`/export` in the terminal app,
+  Download in the browser); `/export` refuses a target inside the vault
+  folder, so a decrypted copy is never synced.
+- Locking (Ctrl+L, `/lock` or 5 minutes idle) drops the key, the decrypted
+  names and texts, and clears a copied value; unlocking derives the key from
+  the password again. The password itself is not kept.
 
 ## File format
 

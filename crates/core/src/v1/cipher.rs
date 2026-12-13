@@ -56,6 +56,16 @@ impl Cipher {
         }
     }
 
+    /// SHA-256 of `salt` and the key: lets a locked vault check a password
+    /// again without keeping the key or the password.
+    pub fn fingerprint(&self, salt: &[u8]) -> [u8; 32] {
+        use sha2::Digest;
+        let mut hash = Sha256::new();
+        hash.update(salt);
+        hash.update(self.key.as_slice());
+        hash.finalize().into()
+    }
+
     pub fn encrypt(&self, plaintext: &[u8]) -> Vec<u8> {
         Encryptor::new((&*self.key).into(), (&self.iv).into())
             .encrypt_padded_vec_mut::<Pkcs7>(plaintext)

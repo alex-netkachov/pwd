@@ -4,8 +4,10 @@
 use std::collections::{BTreeSet, HashMap};
 
 use pwd_vault::{path, EntryKind, Item};
-use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use zeroize::Zeroizing;
+
+use crate::keymap::Command;
+use crate::scroll::Scroll;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Row {
@@ -39,6 +41,8 @@ pub struct Tree {
     /// Searchable text of each entry (see `fields::searchable`); entries
     /// match the filter by path or by this text.
     index: HashMap<Vec<String>, Zeroizing<String>>,
+    /// Which rows are visible.
+    pub scroll: Scroll,
 }
 
 impl Tree {
@@ -46,6 +50,15 @@ impl Tree {
         self.items = items;
         let count = self.rows(filter).len();
         self.selected = self.selected.min(count.saturating_sub(1));
+    }
+
+    /// Forgets every name and text, for locking.
+    pub fn clear(&mut self) {
+        self.items.clear();
+        self.expanded.clear();
+        self.index.clear();
+        self.selected = 0;
+        self.typeahead.clear();
     }
 
     pub fn set_index(&mut self, index: HashMap<Vec<String>, Zeroizing<String>>) {
@@ -142,40 +155,48 @@ impl Tree {
         }
     }
 
-    pub fn on_key(&mut self, key: KeyEvent, filter: &str) -> TreeAction {
+    /// Typing jumps to the item starting with the typed text.
+    pub fn type_char(&mut self, c: char, filter: &str) {
+        self.typeahead.push(c);
+        self.jump(filter);
+    }
+
+    pub fn backspace(&mut self, filter: &str) {
+        self.typeahead.pop();
+        if !self.typeahead.is_empty() {
+            self.jump(filter);
+        }
+    }
+
+    pub fn on_command(&mut self, command: Command, filter: &str) -> TreeAction {
         let rows = self.rows(filter);
         let Some(row) = rows.get(self.selected).cloned() else {
             return TreeAction::ToFilter;
         };
 
-        // typing jumps; Enter and Esc only end the typing
-        match key.code {
-            KeyCode::Char('/') if self.typeahead.is_empty() => return TreeAction::Command,
-            KeyCode::Char(c) => {
-                self.typeahead.push(c);
-                self.jump(filter);
-                return TreeAction::None;
-            }
-            KeyCode::Backspace => {
-                self.typeahead.pop();
-                if !self.typeahead.is_empty() {
-                    self.jump(filter);
+        // while typing, `/` is typed, and Enter and Esc only end the typing
+        if !self.typeahead.is_empty() {
+            match command {
+                Command::OpenPrompt => {
+                    self.type_char('/', filter);
+                    return TreeAction::None;
                 }
-                return TreeAction::None;
+                Command::Open | Command::Back => {
+                    self.typeahead.clear();
+                    return TreeAction::None;
+                }
+                _ => self.typeahead.clear(),
             }
-            KeyCode::Enter | KeyCode::Esc if !self.typeahead.is_empty() => {
-                self.typeahead.clear();
-                return TreeAction::None;
-            }
-            _ => self.typeahead.clear(),
         }
 
-        match key.code {
-            KeyCode::Up if self.selected == 0 => return TreeAction::ToFilter,
-            KeyCode::Up => self.selected -= 1,
-            KeyCode::Down if self.selected + 1 < rows.len() => self.selected += 1,
-            KeyCode::Right | KeyCode::Enter if row.kind == EntryKind::Folder => {
-                if row.expanded && key.code == KeyCode::Right {
+        match command {
+            Command::Up if self.selected == 0 => return TreeAction::ToFilter,
+            Command::Up => self.selected -= 1,
+            Command::Down if self.selected + 1 < rows.len() => self.selected += 1,
+            Command::PageDown => self.selected = self.scroll.page_down(self.selected, rows.len()),
+            Command::PageUp => self.selected = self.scroll.page_up(self.selected),
+            Command::Expand | Command::Open if row.kind == EntryKind::Folder => {
+                if row.expanded && command == Command::Expand {
                     if rows
                         .get(self.selected + 1)
                         .is_some_and(|r| r.depth > row.depth)
@@ -188,18 +209,21 @@ impl Tree {
                     self.expanded.insert(row.path);
                 }
             }
-            KeyCode::Right | KeyCode::Enter => return TreeAction::Open,
-            KeyCode::Left if row.kind == EntryKind::Folder && row.expanded => {
+            Command::Open => return TreeAction::Open,
+            Command::Collapse if row.kind == EntryKind::Folder && row.expanded => {
                 self.expanded.remove(&row.path);
             }
-            KeyCode::Left if row.depth > 0 => {
+            Command::Collapse if row.depth > 0 => {
                 let parent = &row.path[..row.path.len() - 1];
                 if let Some(index) = rows.iter().position(|r| r.path == parent) {
                     self.selected = index;
                 }
             }
-            KeyCode::Left | KeyCode::Esc => return TreeAction::ToFilter,
-            KeyCode::Delete if row.kind == EntryKind::File => return TreeAction::Delete(row.path),
+            Command::Back => return TreeAction::ToFilter,
+            Command::DeleteEntry if row.kind == EntryKind::File => {
+                return TreeAction::Delete(row.path)
+            }
+            Command::OpenPrompt => return TreeAction::Command,
             _ => {}
         }
         TreeAction::None

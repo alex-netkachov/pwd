@@ -31,30 +31,64 @@ impl Editor for ProcessEditor {
     }
 }
 
-/// Lets the user edit `content` and returns the edited text. The text sits
-/// in a temporary file readable only by the user (on Unix) for the duration
-/// of the edit; the file is overwritten with zeros and deleted afterwards.
+/// Lets the user edit `content` and returns the edited text.
+///
+/// The text has to be on disk while the editor runs. It is put in a folder
+/// of its own, readable only by the user on Unix, on a RAM-backed tmpfs
+/// where there is one (`XDG_RUNTIME_DIR`). Afterwards the file is
+/// overwritten in place and the folder deleted with whatever the editor
+/// left in it (swap and backup files). This cannot reach copies the editor
+/// keeps elsewhere (undo or history folders), nor blocks an SSD or a
+/// journal kept: the built-in editor never writes to disk.
 pub fn edit_text(
     editor: &dyn Editor,
     program: &str,
     content: &str,
 ) -> io::Result<Zeroizing<String>> {
-    let mut file = tempfile::Builder::new()
-        .prefix("pwd-")
-        .suffix(".txt")
-        .tempfile()?;
-    file.write_all(content.as_bytes())?;
-    file.flush()?;
-    // close our handle so editors that need exclusive access can save
-    let path = file.into_temp_path();
+    let mut builder = tempfile::Builder::new();
+    builder.prefix("pwd-");
+    let folder = match std::env::var_os("XDG_RUNTIME_DIR") {
+        Some(runtime) if Path::new(&runtime).is_dir() => builder.tempdir_in(runtime)?,
+        _ => builder.tempdir()?,
+    };
+    let path = folder.path().join("entry.txt");
+    {
+        let mut options = fs::OpenOptions::new();
+        options.write(true).create_new(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+        let mut file = options.open(&path)?;
+        file.write_all(content.as_bytes())?;
+        file.sync_all()?;
+        // closed here, so editors that need exclusive access can save
+    }
 
     let result = editor
         .edit(program, &path)
         .and_then(|()| fs::read_to_string(&path).map(Zeroizing::new));
 
-    if let Ok(length) = fs::metadata(&path).map(|m| m.len()) {
-        let _ = fs::write(&path, vec![0u8; length as usize]);
-    }
-    drop(path);
+    wipe(&path);
+    // removes the folder with the file and anything the editor left
+    drop(folder);
     result
+}
+
+/// Overwrites the file's bytes in place (not truncating first, which would
+/// only free the old blocks) and syncs.
+fn wipe(path: &Path) {
+    let Ok(mut file) = fs::OpenOptions::new().write(true).open(path) else {
+        return;
+    };
+    if let Ok(length) = file.metadata().map(|m| m.len()) {
+        let zeros = vec![0u8; 64 * 1024];
+        let mut left = length;
+        while left > 0 {
+            let chunk = left.min(zeros.len() as u64) as usize;
+            if file.write_all(&zeros[..chunk]).is_err() {
+                break;
+            }
+            left -= chunk as u64;
+        }
+        let _ = file.sync_all();
+    }
 }

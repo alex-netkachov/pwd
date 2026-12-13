@@ -8,6 +8,7 @@
 //!   sensitive: masked on screen and never searched.
 //! - `***` in a typed value becomes a generated password (`generator`).
 
+pub mod edit;
 pub mod fields;
 pub mod generator;
 

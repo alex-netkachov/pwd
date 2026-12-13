@@ -16,14 +16,17 @@ license = "MIT"
 repository = "https://github.com/alex-netkachov/pwd"
 
 [workspace.dependencies]
-aes = "0.8"
-arboard = "3"
+# zeroize: the expanded key schedule is wiped when a cipher is dropped
+aes = { version = "0.8", features = ["zeroize"] }
+# text only: the default image support pulls in image decoders
+arboard = { version = "3", default-features = false }
 base64 = "0.22"
-cbc = { version = "0.1", features = ["alloc", "block-padding"] }
+cbc = { version = "0.1", features = ["alloc", "block-padding", "zeroize"] }
 getrandom = { version = "0.2", features = ["std"] }
 pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
 rpassword = "7"
-ratatui = "0.29"
+# only the crossterm backend; no calendar widget or macros
+ratatui = { version = "0.30", default-features = false, features = ["crossterm", "layout-cache", "underline-color"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

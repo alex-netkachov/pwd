@@ -7,19 +7,21 @@ mod clipboard;
 mod editor;
 mod git;
 mod input;
+mod keymap;
 mod lock;
+mod scroll;
 mod textarea;
 mod ui;
 mod view;
 
-pub(crate) use pwd_core::entry::{fields, generator};
+pub(crate) use pwd_core::entry::{edit, fields};
 
 use std::env;
 use std::io::{self, BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use pwd_core::PasswordCheck;
 use pwd_server::Changes;
@@ -112,7 +114,7 @@ fn main() -> ExitCode {
         git_step(&folder, &["pull"]);
     }
 
-    let Some((vault, password)) = open_or_create(&folder) else {
+    let Some(vault) = open_or_create(&folder) else {
         return ExitCode::FAILURE;
     };
 
@@ -124,7 +126,6 @@ fn main() -> ExitCode {
     let changes = Arc::new(Changes::default());
     let mut ui = Ui::new(
         vault,
-        password,
         clipboard,
         Box::new(ProcessEditor),
         env::var("EDITOR").ok().filter(|e| !e.trim().is_empty()),
@@ -141,10 +142,20 @@ fn main() -> ExitCode {
         return ExitCode::FAILURE;
     }
 
-    if in_git && git::has_changes(&folder) && confirm("Commit and push the changes?") {
-        let _ = git_step(&folder, &["add", "--all", "--", "."])
-            && git_step(&folder, &["commit", "-m", "update"])
-            && git_step(&folder, &["push"]);
+    if in_git {
+        let (vault_files, others) = git::changes(&folder);
+        if !others.is_empty() {
+            println!("Not committed, as they are not vault files:");
+            for other in &others {
+                println!("  {other}");
+            }
+        }
+        if !vault_files.is_empty() && confirm("Commit and push the changes?") {
+            println!("> git add (the {} changed vault files)", vault_files.len());
+            let _ = git::add(&folder, &vault_files)
+                && git_step(&folder, &["commit", "-m", "update"])
+                && git_step(&folder, &["push"]);
+        }
     }
 
     ExitCode::SUCCESS
@@ -155,6 +166,8 @@ fn main() -> ExitCode {
 fn run(ui: &mut Ui, folder: &Path, changes: &Arc<Changes>) -> io::Result<()> {
     // the web server, once /web has started it; it stops when pwd exits
     let mut web: Option<pwd_server::Running> = None;
+    // the page that took the browser to it, removed once it has been read
+    let mut opener: Option<(tempfile::NamedTempFile, Instant)> = None;
     let mut terminal = ratatui::init();
     loop {
         terminal.draw(|frame| view::render(ui, frame))?;
@@ -182,7 +195,10 @@ fn run(ui: &mut Ui, folder: &Path, changes: &Arc<Changes>) -> io::Result<()> {
                         }
                         if let Some(running) = &web {
                             ui.status = Some(match open_browser(running.url()) {
-                                Ok(()) => "Opened the web app in the browser.".to_owned(),
+                                Ok(page) => {
+                                    opener = Some((page, Instant::now()));
+                                    "Opened the web app in the browser.".to_owned()
+                                }
                                 Err(_) => format!("Open {} in the browser.", running.url()),
                             });
                         }
@@ -191,12 +207,42 @@ fn run(ui: &mut Ui, folder: &Path, changes: &Arc<Changes>) -> io::Result<()> {
                 }
             }
         }
+        if opener
+            .as_ref()
+            .is_some_and(|(_, opened)| opened.elapsed() > OPENER_LIFETIME)
+        {
+            opener = None;
+        }
         ui.on_tick();
     }
 }
 
-/// Opens the address in the default browser.
-fn open_browser(url: &str) -> io::Result<()> {
+/// How long the page that opens the web app is kept for the browser.
+const OPENER_LIFETIME: Duration = Duration::from_secs(30);
+
+/// Opens the address, which carries the access token, in the default
+/// browser. Other users can read a command line (`ps`), so the browser is
+/// given a page in the user's temporary folder (only they can read it)
+/// that redirects to the address. The page is deleted when the returned
+/// file is dropped.
+fn open_browser(url: &str) -> io::Result<tempfile::NamedTempFile> {
+    use std::io::Write;
+    let mut page = tempfile::Builder::new()
+        .prefix("pwd-open-")
+        .suffix(".html")
+        .tempfile()?;
+    write!(
+        page,
+        "<!DOCTYPE html><meta charset=\"utf-8\">\
+         <meta name=\"referrer\" content=\"no-referrer\">\
+         <meta http-equiv=\"refresh\" content=\"0;url={url}\"><title>pwd</title>"
+    )?;
+    page.flush()?;
+    launch_browser(page.path().as_os_str())?;
+    Ok(page)
+}
+
+fn launch_browser(target: &std::ffi::OsStr) -> io::Result<()> {
     let mut command = if cfg!(windows) {
         let mut command = std::process::Command::new("cmd");
         command.args(["/C", "start", ""]);
@@ -206,7 +252,7 @@ fn open_browser(url: &str) -> io::Result<()> {
     } else {
         std::process::Command::new("xdg-open")
     };
-    let status = command.arg(url).status()?;
+    let status = command.arg(target).status()?;
     if status.success() {
         Ok(())
     } else {
@@ -235,7 +281,9 @@ fn serve_only(folder: &Path) -> ExitCode {
 
 /// Asks for the password and opens the vault, or creates one after the
 /// password is confirmed. `None` means the app should exit.
-fn open_or_create(folder: &Path) -> Option<(Vault<FolderStore>, Zeroizing<String>)> {
+/// The password is dropped (and wiped) here: locking keeps only a hash of
+/// the key.
+fn open_or_create(folder: &Path) -> Option<Vault<FolderStore>> {
     let store = FolderStore::new(folder);
 
     let exists = match Vault::exists(&store) {
@@ -262,7 +310,7 @@ fn open_or_create(folder: &Path) -> Option<(Vault<FolderStore>, Zeroizing<String
             return None;
         }
         return match Vault::create(store, &password) {
-            Ok(vault) => Some((vault, password)),
+            Ok(vault) => Some(vault),
             Err(e) => {
                 eprintln!("Cannot create the vault: {e}");
                 None
@@ -273,10 +321,17 @@ fn open_or_create(folder: &Path) -> Option<(Vault<FolderStore>, Zeroizing<String
     for _ in 0..PASSWORD_ATTEMPTS {
         let password = read_password("Password: ")?;
         match Vault::open(store.clone(), &password) {
-            Ok((vault, PasswordCheck::Correct | PasswordCheck::Empty)) => {
-                return Some((vault, password))
+            Ok((vault, PasswordCheck::Correct)) => return Some(vault),
+            // nothing to check the password against: a typo would become
+            // the key of every new entry, so ask again
+            Ok((vault, PasswordCheck::Empty)) => {
+                let again = read_password("The vault is empty; confirm the password: ")?;
+                if *again == *password {
+                    return Some(vault);
+                }
+                eprintln!("The passwords do not match.");
             }
-            Ok((vault, PasswordCheck::Mixed { .. })) => return Some((vault, password)),
+            Ok((vault, PasswordCheck::Mixed { .. })) => return Some(vault),
             Ok((_, PasswordCheck::Wrong)) => eprintln!("Wrong password."),
             Err(e) => {
                 eprintln!("Cannot open the vault: {e}");

@@ -39,7 +39,8 @@ function lockWhenIdle(): void {
 }
 
 async function main(): Promise<void> {
-  const form = document.querySelector<HTMLFormElement>('#unlock')!;
+  const form = document.querySelector<HTMLElement>('#unlock')!;
+  const button = document.querySelector<HTMLButtonElement>('#unlock-button')!;
   const input = document.querySelector<HTMLInputElement>('#password')!;
   const message = document.querySelector<HTMLElement>('#unlock-message')!;
   const editor = document.querySelector<Editor>('#editor')!;
@@ -52,9 +53,8 @@ async function main(): Promise<void> {
   }
   const api = new Api(secret);
 
-  form.addEventListener('submit', async event => {
-    event.preventDefault();
-    const button = form.querySelector('button')!;
+  const unlock = async (): Promise<void> => {
+    if (button.disabled) return;
     button.disabled = true;
     message.textContent = 'Unlocking…';
     try {
@@ -87,6 +87,10 @@ async function main(): Promise<void> {
       input.focus();
       button.disabled = false;
     }
+  };
+  button.addEventListener('click', () => void unlock());
+  input.addEventListener('keydown', event => {
+    if (event.key === 'Enter') void unlock();
   });
 }
 

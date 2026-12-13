@@ -1,4 +1,5 @@
-//! A small multi-line text editor for the value overlay.
+//! A small multi-line text editor: the value overlay, and the entry panel
+//! for text that is not YAML. Its lines are zeroized when it is dropped.
 
 use ratatui::crossterm::event::{KeyCode, KeyEvent};
 use zeroize::Zeroize;
@@ -41,6 +42,23 @@ impl TextArea {
     /// Screen columns before the cursor on its line.
     pub fn cursor_width(&self) -> usize {
         width_before(&self.lines[self.row], self.col)
+    }
+
+    /// Puts the cursor at `(row, column)`, kept inside the text.
+    pub fn set_cursor(&mut self, row: usize, col: usize) {
+        self.row = row.min(self.lines.len() - 1);
+        self.col = col.min(char_len(&self.lines[self.row]));
+    }
+
+    /// Moves the cursor `rows` lines down (or up), keeping its column where
+    /// the line is long enough.
+    pub fn move_rows(&mut self, rows: usize, down: bool) {
+        let row = if down {
+            self.row + rows
+        } else {
+            self.row.saturating_sub(rows)
+        };
+        self.set_cursor(row, self.col);
     }
 
     pub fn input(&mut self, key: KeyEvent) {

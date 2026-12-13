@@ -11,6 +11,27 @@ use std::path::{Path, PathBuf};
 
 pub const CONFIG_FILE_NAME: &str = "pwd.json";
 
+/// Whether `name` can be a vault name: padded Base64Url (`A-Z a-z 0-9 - _`,
+/// `=` at the end) of a non-empty multiple of 16 bytes, as encrypted names
+/// are. Nothing else is read, written or listed, so the config, `.git`,
+/// temporary files, Windows drive prefixes (`C:..`), alternate data streams
+/// (`name:stream`) and device names (`CON`) are out of reach.
+pub fn is_vault_name(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
+        return false;
+    }
+    let padding = bytes.iter().rev().take_while(|&&b| b == b'=').count();
+    if padding > 2 {
+        return false;
+    }
+    let body_ok = bytes[..bytes.len() - padding]
+        .iter()
+        .all(|&b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_');
+    let decoded = bytes.len() / 4 * 3 - padding;
+    body_ok && decoded > 0 && decoded.is_multiple_of(16)
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EntryKind {
     File,
@@ -31,8 +52,8 @@ pub trait Store {
     /// one is there: an existing config is never replaced.
     fn create_config(&self, bytes: &[u8]) -> io::Result<()>;
 
-    /// Entries of a folder; `[]` is the vault root. The root's config file
-    /// is not listed.
+    /// Entries of a folder; `[]` is the vault root. Only vault names are
+    /// listed: not the config, `.git` or anything else in the folder.
     fn list(&self, folder: &[String]) -> io::Result<Vec<StoreEntry>>;
 
     fn read(&self, path: &[String]) -> io::Result<Vec<u8>>;
@@ -66,11 +87,7 @@ impl FolderStore {
     fn resolve(&self, path: &[String]) -> io::Result<PathBuf> {
         let mut full = self.root.clone();
         for segment in path {
-            if segment.is_empty()
-                || segment == "."
-                || segment == ".."
-                || segment.contains(['/', '\\', '\0'])
-            {
+            if !is_vault_name(segment) {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     format!("invalid path segment {segment:?}"),
@@ -123,7 +140,8 @@ impl Store for FolderStore {
             let Ok(name) = entry.file_name().into_string() else {
                 continue;
             };
-            if folder.is_empty() && name == CONFIG_FILE_NAME {
+            // the config, .git, temporary files: not part of the vault
+            if !is_vault_name(&name) {
                 continue;
             }
             let file_type = entry.file_type()?;
@@ -195,8 +213,20 @@ impl Store for FolderStore {
 mod tests {
     use super::*;
 
+    /// A vault name for each test letter: Base64Url of 16 bytes.
+    fn name(letter: &str) -> String {
+        match letter {
+            "a" => "AAAAAAAAAAAAAAAAAAAAAA==",
+            "b" => "AQAAAAAAAAAAAAAAAAAAAA==",
+            "c" => "AgAAAAAAAAAAAAAAAAAAAA==",
+            "f" => "AwAAAAAAAAAAAAAAAAAAAA==",
+            other => other,
+        }
+        .to_owned()
+    }
+
     fn p(segments: &[&str]) -> Vec<String> {
-        segments.iter().map(|s| s.to_string()).collect()
+        segments.iter().map(|s| name(s)).collect()
     }
 
     #[test]
@@ -213,11 +243,11 @@ mod tests {
             store.list(&[]).unwrap(),
             vec![
                 StoreEntry {
-                    name: "a".into(),
+                    name: name("a"),
                     kind: EntryKind::File
                 },
                 StoreEntry {
-                    name: "f".into(),
+                    name: name("f"),
                     kind: EntryKind::Folder
                 },
             ]
@@ -228,7 +258,7 @@ mod tests {
         assert_eq!(store.list(&[]).unwrap().len(), 1);
 
         // no temporary files left behind
-        assert_eq!(fs::read_dir(dir.path().join("f")).unwrap().count(), 1);
+        assert_eq!(fs::read_dir(dir.path().join(name("f"))).unwrap().count(), 1);
     }
 
     #[test]
@@ -264,11 +294,48 @@ mod tests {
     fn rejects_escaping_paths() {
         let dir = tempfile::tempdir().unwrap();
         let store = FolderStore::new(dir.path());
-        for bad in [&["..", "x"][..], &["a/b"], &[""], &["."]] {
+        let bad_names = [
+            &["..", "a"][..],
+            &["a/b"],
+            &[""],
+            &["."],
+            &["pwd.json"],
+            &[".git", "config"],
+            &["C:.."],
+            &["D:AAAAAAAAAAAAAAAAAAAAAA=="],
+            &["AAAAAAAAAAAAAAAAAAAAAA==:stream"],
+            &["CON"],
+            &["AAAAAAAAAAAAAAAAAAAAAA== "],
+            &["AAAA"],
+            &["AAAAAAAAAAAAAAAAAAAAA==="],
+        ];
+        for bad in bad_names {
             assert_eq!(
                 store.write(&p(bad), b"x").unwrap_err().kind(),
                 io::ErrorKind::InvalidInput
             );
         }
+    }
+
+    #[test]
+    fn lists_only_vault_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderStore::new(dir.path());
+        store.create_config(b"{}").unwrap();
+        store.write(&p(&["a"]), b"x").unwrap();
+        fs::create_dir(dir.path().join(".git")).unwrap();
+        fs::write(dir.path().join("notes.txt"), b"plain").unwrap();
+        fs::write(dir.path().join(".pwd-tmp-00"), b"left").unwrap();
+        let names: Vec<String> = store
+            .list(&[])
+            .unwrap()
+            .into_iter()
+            .map(|e| e.name)
+            .collect();
+        assert_eq!(names, [name("a")]);
+        assert!(is_vault_name(
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="
+        ));
+        assert!(is_vault_name("-_AAAAAAAAAAAAAAAAAAAA=="));
     }
 }

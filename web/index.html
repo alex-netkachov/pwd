@@ -7,13 +7,15 @@
     <title>pwd</title>
   </head>
   <body>
-    <form id="unlock" class="pwd-unlock" autocomplete="off">
+    <!-- not a <form>, and nothing is submitted: browsers do not offer to
+         save (and sync) the master password -->
+    <div id="unlock" class="pwd-unlock">
       <h1>pwd</h1>
       <label for="password">Password</label>
-      <input id="password" type="password" autocomplete="current-password" autofocus />
-      <button type="submit">Unlock</button>
+      <input id="password" type="password" autocomplete="off" autofocus />
+      <button id="unlock-button" type="button">Unlock</button>
       <p id="unlock-message" class="pwd-message" role="status"></p>
-    </form>
+    </div>
     <asljs-editor id="editor" hidden></asljs-editor>
     <script type="module" src="./src/main.ts"></script>
   </body>

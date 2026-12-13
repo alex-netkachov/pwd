@@ -10,10 +10,39 @@ pub trait Clipboard {
     /// Puts the text on the clipboard and clears it after `clear_after`,
     /// unless something else has been copied since.
     fn put(&self, text: &str, clear_after: Duration) -> Result<(), String>;
+
+    /// Clears what `put` copied now, if it is still on the clipboard.
+    fn clear_now(&self) {}
+}
+
+/// Copies a secret, kept out of clipboard history, cloud sync and
+/// clipboard managers where the system allows.
+fn set_secret(clipboard: &mut arboard::Clipboard, text: &str) {
+    let set = clipboard.set();
+    #[cfg(windows)]
+    let set = {
+        use arboard::SetExtWindows;
+        set.exclude_from_monitoring()
+    };
+    #[cfg(target_os = "macos")]
+    let set = {
+        use arboard::SetExtApple;
+        set.exclude_from_history()
+    };
+    #[cfg(all(
+        unix,
+        not(any(target_os = "macos", target_os = "android", target_os = "emscripten"))
+    ))]
+    let set = {
+        use arboard::SetExtLinux;
+        set.exclude_from_history()
+    };
+    let _ = set.text(text.to_owned());
 }
 
 enum Message {
     Put(Zeroizing<String>, Duration),
+    ClearNow,
     Shutdown,
 }
 
@@ -61,8 +90,13 @@ impl SystemClipboard {
                         }
                     }
                     Some(Message::Put(text, after)) => {
-                        let _ = clipboard.set_text(text.as_str().to_owned());
+                        set_secret(&mut clipboard, &text);
                         pending = Some((text, Instant::now() + after));
+                    }
+                    Some(Message::ClearNow) => {
+                        if let Some((ours, _)) = pending.take() {
+                            clear_if_ours(&mut clipboard, &ours);
+                        }
                     }
                     Some(Message::Shutdown) => {
                         if let Some((ours, _)) = pending.take() {
@@ -86,6 +120,10 @@ impl Clipboard for SystemClipboard {
         self.sender
             .send(Message::Put(Zeroizing::new(text.to_owned()), clear_after))
             .map_err(|_| "the clipboard is not available".to_owned())
+    }
+
+    fn clear_now(&self) {
+        let _ = self.sender.send(Message::ClearNow);
     }
 }
 

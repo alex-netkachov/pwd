@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::process::Command;
 
+use pwd_store::{is_vault_name, CONFIG_FILE_NAME};
+
 pub struct Output {
     pub success: bool,
     pub stdout: String,
@@ -29,10 +31,46 @@ pub fn is_repository(folder: &Path) -> bool {
         .is_some_and(|o| o.success && o.stdout.trim() == "true")
 }
 
-/// Whether the folder has uncommitted changes.
-pub fn has_changes(folder: &Path) -> bool {
-    run(folder, &["status", "--porcelain", "--", "."])
-        .is_some_and(|o| o.success && !o.stdout.trim().is_empty())
+/// The files of the folder that changed since the last commit (new,
+/// modified or deleted), relative to it: the vault's, and the others, which
+/// are never committed: a decrypted export must not reach the remote.
+pub fn changes(folder: &Path) -> (Vec<String>, Vec<String>) {
+    let args = [
+        "ls-files",
+        "-z",
+        "--others",
+        "--modified",
+        "--deleted",
+        "--exclude-standard",
+        "--",
+        ".",
+    ];
+    let Some(output) = run(folder, &args).filter(|o| o.success) else {
+        return (Vec::new(), Vec::new());
+    };
+    let mut paths: Vec<String> = output
+        .stdout
+        .split('\0')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect();
+    paths.sort();
+    paths.dedup();
+    paths.into_iter().partition(|p| is_vault_file(p))
+}
+
+/// The config, or a path whose every segment is an encrypted name.
+fn is_vault_file(path: &str) -> bool {
+    path == CONFIG_FILE_NAME || path.split('/').all(is_vault_name)
+}
+
+/// Stages the files, a batch at a time to keep command lines short.
+pub fn add(folder: &Path, files: &[String]) -> bool {
+    files.chunks(100).all(|batch| {
+        let mut args = vec!["add", "--all", "--"];
+        args.extend(batch.iter().map(String::as_str));
+        run(folder, &args).is_some_and(|o| o.success)
+    })
 }
 
 /// Whether the remote has commits the local branch lacks. Fetches first.

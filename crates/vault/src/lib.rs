@@ -55,7 +55,28 @@ pub struct Listing {
 
 pub struct Vault<S> {
     store: S,
-    cipher: Cipher,
+    data: InitialisationData,
+    /// The key; `None` while locked.
+    cipher: Option<Cipher>,
+    /// While locked: a salted hash of the key, to check a password again.
+    fingerprint: Option<([u8; 16], [u8; 32])>,
+}
+
+/// Whether a decrypted name is safe to show: no control characters and no
+/// bidirectional overrides.
+pub fn is_displayable(name: &str) -> bool {
+    !name
+        .chars()
+        .any(|c| c.is_control() || matches!(c, '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'))
+}
+
+fn locked() -> io::Error {
+    io::Error::new(io::ErrorKind::PermissionDenied, "the vault is locked")
+}
+
+/// Compares in time that does not depend on where the bytes differ.
+fn same(a: &[u8; 32], b: &[u8; 32]) -> bool {
+    a.iter().zip(b).fold(0u8, |acc, (x, y)| acc | (x ^ y)) == 0
 }
 
 impl<S: Store> Vault<S> {
@@ -71,7 +92,7 @@ impl<S: Store> Vault<S> {
         let cipher = Cipher::new(password, &data);
         let names: Vec<String> = store.list(&[])?.into_iter().map(|e| e.name).collect();
         let check = check_password(&cipher, names.iter().map(String::as_str));
-        Ok((Self { store, cipher }, check))
+        Ok((Self::with(store, data, cipher), check))
     }
 
     /// Creates a new vault. Confirm the password with the user before
@@ -80,22 +101,66 @@ impl<S: Store> Vault<S> {
         let data = InitialisationData::random().map_err(io::Error::other)?;
         store.create_config(&write_config(&data))?;
         let cipher = Cipher::new(password, &data);
-        Ok(Self { store, cipher })
+        Ok(Self::with(store, data, cipher))
+    }
+
+    fn with(store: S, data: InitialisationData, cipher: Cipher) -> Self {
+        Self {
+            store,
+            data,
+            cipher: Some(cipher),
+            fingerprint: None,
+        }
+    }
+
+    /// Drops the key; nothing can be read or written until `unlock`.
+    pub fn lock(&mut self) -> io::Result<()> {
+        let Some(cipher) = self.cipher.take() else {
+            return Ok(());
+        };
+        let mut salt = [0u8; 16];
+        getrandom::getrandom(&mut salt).map_err(io::Error::other)?;
+        self.fingerprint = Some((salt, cipher.fingerprint(&salt)));
+        Ok(())
+    }
+
+    pub fn is_locked(&self) -> bool {
+        self.cipher.is_none()
+    }
+
+    /// Derives the key from `password` again; unlocks when it is the key
+    /// the vault was locked with.
+    pub fn unlock(&mut self, password: &str) -> bool {
+        let Some((salt, fingerprint)) = self.fingerprint else {
+            return self.cipher.is_some();
+        };
+        let cipher = Cipher::new(password, &self.data);
+        if !same(&cipher.fingerprint(&salt), &fingerprint) {
+            return false;
+        }
+        self.cipher = Some(cipher);
+        self.fingerprint = None;
+        true
+    }
+
+    fn cipher(&self) -> io::Result<&Cipher> {
+        self.cipher.as_ref().ok_or_else(locked)
     }
 
     pub fn store(&self) -> &S {
         &self.store
     }
 
-    fn encrypt_path(&self, path: &[String]) -> Vec<String> {
-        path.iter().map(|s| self.cipher.encrypt_name(s)).collect()
+    fn encrypt_path(&self, path: &[String]) -> io::Result<Vec<String>> {
+        let cipher = self.cipher()?;
+        Ok(path.iter().map(|s| cipher.encrypt_name(s)).collect())
     }
 
     /// Items in a folder, optionally with everything below it. Sorted by
     /// path; names that do not decrypt are skipped and counted.
     pub fn list(&self, folder: &[String], recursive: bool) -> io::Result<Listing> {
         let mut listing = Listing::default();
-        self.list_into(folder, &self.encrypt_path(folder), recursive, &mut listing)?;
+        self.list_into(folder, &self.encrypt_path(folder)?, recursive, &mut listing)?;
         listing.items.sort_by(|a, b| a.path.cmp(&b.path));
         Ok(listing)
     }
@@ -108,9 +173,14 @@ impl<S: Store> Vault<S> {
         listing: &mut Listing,
     ) -> io::Result<()> {
         for entry in self.store.list(encrypted)? {
-            let Ok(name) = self.cipher.decrypt_name(&entry.name) else {
-                listing.undecryptable += 1;
-                continue;
+            // a name with control characters could drive the terminal
+            // (escape sequences) or disguise itself (bidi overrides)
+            let name = match self.cipher()?.decrypt_name(&entry.name) {
+                Ok(name) if is_displayable(&name) => name,
+                _ => {
+                    listing.undecryptable += 1;
+                    continue;
+                }
             };
             let mut path = folder.to_vec();
             path.push(name);
@@ -132,8 +202,8 @@ impl<S: Store> Vault<S> {
         let Some((name, parent)) = path.split_last() else {
             return Ok(Some(EntryKind::Folder));
         };
-        let encrypted = self.cipher.encrypt_name(name);
-        let entries = match self.store.list(&self.encrypt_path(parent)) {
+        let encrypted = self.cipher()?.encrypt_name(name);
+        let entries = match self.store.list(&self.encrypt_path(parent)?) {
             Ok(entries) => entries,
             Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
             Err(e) => return Err(e),
@@ -169,30 +239,30 @@ impl<S: Store> Vault<S> {
 
     /// An entry's decrypted bytes, whatever they hold; for exporting.
     pub fn read_bytes(&self, path: &[String]) -> Result<Zeroizing<Vec<u8>>, VaultError> {
-        let bytes = self.store.read(&self.encrypt_path(path))?;
-        Ok(self.cipher.decrypt(&bytes)?)
+        let bytes = self.store.read(&self.encrypt_path(path)?)?;
+        Ok(self.cipher()?.decrypt(&bytes)?)
     }
 
     /// Writes an entry's bytes as they are.
     pub fn write_bytes(&self, path: &[String], bytes: &[u8]) -> io::Result<()> {
         self.store
-            .write(&self.encrypt_path(path), &self.cipher.encrypt(bytes))
+            .write(&self.encrypt_path(path)?, &self.cipher()?.encrypt(bytes))
     }
 
     pub fn write(&self, path: &[String], text: &str) -> io::Result<()> {
         self.store.write(
-            &self.encrypt_path(path),
-            &self.cipher.encrypt(text.as_bytes()),
+            &self.encrypt_path(path)?,
+            &self.cipher()?.encrypt(text.as_bytes()),
         )
     }
 
     pub fn delete(&self, path: &[String]) -> io::Result<()> {
-        self.store.delete(&self.encrypt_path(path))
+        self.store.delete(&self.encrypt_path(path)?)
     }
 
     pub fn rename(&self, from: &[String], to: &[String]) -> io::Result<()> {
         self.store
-            .rename(&self.encrypt_path(from), &self.encrypt_path(to))
+            .rename(&self.encrypt_path(from)?, &self.encrypt_path(to)?)
     }
 }
 
@@ -300,5 +370,41 @@ mod tests {
             Vault::open(FolderStore::new(dir.path()), "x"),
             Err(OpenError::NotFound)
         ));
+    }
+
+    #[test]
+    fn locking_drops_the_key_until_the_password_is_given_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut vault = Vault::create(FolderStore::new(dir.path()), "secret").unwrap();
+        vault.write(&p(&["a"]), "x: 1\n").unwrap();
+        vault.lock().unwrap();
+        assert!(vault.is_locked());
+        assert!(vault.read(&p(&["a"])).is_err());
+        assert!(vault.write(&p(&["b"]), "y").is_err());
+        assert!(!vault.unlock("wrong"));
+        assert!(vault.is_locked());
+        assert!(vault.unlock("secret"));
+        assert_eq!(vault.read(&p(&["a"])).unwrap().as_str(), "x: 1\n");
+
+        // an empty vault still checks the password
+        let dir = tempfile::tempdir().unwrap();
+        let mut empty = Vault::create(FolderStore::new(dir.path()), "secret").unwrap();
+        empty.lock().unwrap();
+        assert!(!empty.unlock("typo"));
+        assert!(empty.unlock("secret"));
+    }
+
+    #[test]
+    fn names_that_could_drive_the_terminal_are_not_listed() {
+        let dir = tempfile::tempdir().unwrap();
+        let vault = Vault::create(FolderStore::new(dir.path()), "secret").unwrap();
+        vault.write(&p(&["fine"]), "x: 1\n").unwrap();
+        vault
+            .write(&p(&["a\u{1b}]0;PWNED\u{7}"]), "x: 1\n")
+            .unwrap();
+        vault.write(&p(&["evil\u{202E}txt.exe"]), "x: 1\n").unwrap();
+        let listing = vault.list(&[], true).unwrap();
+        assert_eq!(listing.items.len(), 1);
+        assert_eq!(listing.undecryptable, 2);
     }
 }

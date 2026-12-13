@@ -12,6 +12,7 @@ name = "pwd_vault"
 [dependencies]
 pwd-core = { path = "../core" }
 pwd-store = { path = "../store" }
+getrandom.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 

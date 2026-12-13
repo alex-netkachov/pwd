@@ -10,7 +10,9 @@
 // Double-clicking a name copies, double-clicking a value edits.
 
 import { ConflictError } from './api.ts';
+import { el } from './dom.ts';
 import { copySecret } from './clipboard.ts';
+import { valueDialog } from './value-dialog.ts';
 import { BinaryEntry, display, TextEntry, type Vault } from './vault.ts';
 import * as pwd from './wasm/pwd_wasm.js';
 
@@ -29,13 +31,6 @@ export interface EntryView {
 }
 
 type Column = 'name' | 'value';
-
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
-}
 
 /** Resolves a name typed for renaming against the entry's folder. */
 export function resolve(folder: readonly string[], input: string): string[] {
@@ -182,13 +177,14 @@ export function entryView(options: EntryViewOptions): EntryView {
 
   function renderPlain(shown: { text: string; reason: string }): void {
     title.textContent = display(path);
-    reveal.hidden = true;
+    reveal.hidden = false;
+    reveal.textContent = revealed ? 'Hide passwords' : 'Show passwords';
     const info = el(
       'p',
       'pwd-binary',
       `Not a YAML entry: ${shown.reason}. It is shown as it is and can be downloaded.`,
     );
-    const body = el('pre', 'pwd-plain', shown.text);
+    const body = el('pre', 'pwd-plain', revealed ? shown.text : pwd.obscureText(shown.text));
     const button = el('button', 'pwd-button', 'Download');
     button.addEventListener('click', () => void download());
     rows.replaceChildren(info, body, button);
@@ -209,6 +205,11 @@ export function entryView(options: EntryViewOptions): EntryView {
     reveal.textContent = revealed ? 'Hide passwords' : 'Show passwords';
     rows.replaceChildren();
     const lines = text.split('\n');
+    // what a secret hides: its value, what is under it, secrets in notes
+    const owners = pwd.secretOwners(text);
+    const blockOwners = pwd.blockOwners(text);
+    const hidesNote = (i: number): boolean =>
+      owners.some((owner, j) => owner !== -1 && j > i && blockOwners[j] === i);
     for (const i of properties()) {
       const raw = lines[i];
       const split = pwd.splitLine(raw);
@@ -218,7 +219,7 @@ export function entryView(options: EntryViewOptions): EntryView {
       row.style.paddingLeft = `${indent * 0.6}em`;
 
       const value = pwd.propertyValue(text, i);
-      const secret = split !== undefined && pwd.isSecret(split[0]);
+      const secret = owners[i] !== -1 || hidesNote(i);
       const shown = secret && !revealed && value !== '' ? pwd.mask() : value;
 
       if (naming?.line === i) {
@@ -325,64 +326,32 @@ export function entryView(options: EntryViewOptions): EntryView {
   }
 
   function editValue(): void {
-    const split = pwd.splitLine(text.split('\n')[line] ?? '');
-    dialog = el('dialog', 'pwd-dialog');
-    const heading = el('h3', undefined, split?.[0].trim() ?? 'value');
-    const area = el('textarea', 'pwd-textarea');
-    area.value = pwd.propertyValue(text, line);
-    area.spellcheck = false;
-    area.rows = Math.min(16, Math.max(4, area.value.split('\n').length + 1));
-    const footer = el('div', 'pwd-dialog-footer');
-    const hint = el('span', 'pwd-hint', 'Ctrl+Enter saves · Esc cancels · *** generates a password');
-    const ok = el('button', 'pwd-button', 'Save');
-    const cancel = el('button', 'pwd-button', 'Cancel');
-    footer.append(hint, ok, cancel);
-    dialog.append(heading, area, footer);
-    document.body.append(dialog);
-
-    const close = () => {
-      area.value = '';
-      dialog?.remove();
-      dialog = null;
-      root.focus();
-    };
+    const name = pwd.splitLine(text.split('\n')[line] ?? '')?.[0].trim() ?? 'value';
     const target = line;
-    const commit = async () => {
-      const updated = pwd.setValue(text, target, area.value);
-      close();
-      if (updated !== undefined && updated !== text) await save(updated, 'Saved.');
-      else say('Not changed.');
-    };
-    area.addEventListener('keydown', event => {
-      if ((event.ctrlKey || event.metaKey) && (event.key === 'Enter' || event.key === 's')) {
-        event.preventDefault();
-        void commit();
-      }
+    dialog = valueDialog(name, pwd.propertyValue(text, target), {
+      async save(value) {
+        const updated = pwd.setValue(text, target, value);
+        if (updated !== undefined && updated !== text) await save(updated, 'Saved.');
+        else say('Not changed.');
+      },
+      closed() {
+        dialog = null;
+        root.focus();
+      },
     });
-    ok.addEventListener('click', () => void commit());
-    cancel.addEventListener('click', close);
-    dialog.addEventListener('cancel', event => {
-      event.preventDefault();
-      close();
-    });
-    dialog.showModal();
-    area.focus();
   }
 
   async function rearrange(key: string): Promise<void> {
-    if (key === 'ArrowUp' || key === 'ArrowDown') {
-      const moved = pwd.moveProperty(text, line, key === 'ArrowUp');
-      if (moved !== undefined) {
-        const { text: updated, line: to } = moved;
-        moved.free();
-        const from = line;
-        line = to;
-        if (!(await save(updated, 'Moved.'))) line = from;
-      }
-    } else {
-      const updated = pwd.nestProperty(text, line, key === 'ArrowRight');
-      if (updated !== undefined) await save(updated, 'Moved.');
-    }
+    const moved =
+      key === 'ArrowUp' || key === 'ArrowDown'
+        ? pwd.moveProperty(text, line, key === 'ArrowUp')
+        : pwd.nestProperty(text, line, key === 'ArrowRight');
+    if (moved === undefined) return;
+    const { text: updated, line: to } = moved;
+    moved.free();
+    const from = line;
+    line = to;
+    if (!(await save(updated, 'Moved.'))) line = from;
   }
 
   async function renameEntry(): Promise<void> {
@@ -425,6 +394,12 @@ export function entryView(options: EntryViewOptions): EntryView {
     if (dialog !== null || naming !== null) return;
     if (readOnly()) {
       if (event.key === 'Delete') void deleteEntry();
+      // text that is not YAML hides its secrets too
+      if (plain !== null && event.altKey && event.key.toLowerCase() === 'r') {
+        revealed = !revealed;
+        render();
+        event.preventDefault();
+      }
       return;
     }
     const onNew = adding;

@@ -2,7 +2,7 @@
 //! WebAssembly. The page fetches encrypted files from the local server and
 //! decrypts them here; the server never sees the password or the key.
 
-use pwd_core::entry::{fields, generator};
+use pwd_core::entry::{edit, fields, generator};
 use pwd_core::v1::{parse_config, Cipher, InitialisationData, KEY_SIZE};
 use pwd_core::{check_password, PasswordCheck};
 use wasm_bindgen::prelude::*;
@@ -120,17 +120,13 @@ pub fn decode_text(bytes: &[u8]) -> Option<String> {
 
 // ---- the entry format ------------------------------------------------------
 
-fn lines(text: &str) -> Vec<String> {
-    text.lines().map(str::to_owned).collect()
+fn lines(text: &str) -> Zeroizing<Vec<String>> {
+    Zeroizing::new(text.lines().map(str::to_owned).collect())
 }
 
-/// Joins lines, keeping a final line break when the original had one.
-fn join(lines: &[String], like: &str) -> String {
-    let mut text = lines.join("\n");
-    if like.ends_with('\n') {
-        text.push('\n');
-    }
-    text
+/// Hands a zeroizing text to JavaScript without another copy.
+fn plain(mut text: edit::Text) -> String {
+    std::mem::take(&mut *text)
 }
 
 /// Text with the values of sensitive properties (name containing
@@ -138,6 +134,23 @@ fn join(lines: &[String], like: &str) -> String {
 #[wasm_bindgen]
 pub fn obscure(text: &str) -> String {
     fields::obscure(text)
+}
+
+/// Text that is not a YAML entry with the secrets hidden: on a line whose
+/// part before the first `:` names a secret, all after it.
+/// For each line, the line of the secret hiding it, or -1 (see
+/// `fields::secret_owners`).
+#[wasm_bindgen(js_name = secretOwners)]
+pub fn secret_owners(text: &str) -> Vec<i32> {
+    fields::secret_owners(&lines(text))
+        .into_iter()
+        .map(|owner| owner.map_or(-1, |o| o as i32))
+        .collect()
+}
+
+#[wasm_bindgen(js_name = obscureText)]
+pub fn obscure_text(text: &str) -> String {
+    fields::obscure_text(text)
 }
 
 /// The mask shown instead of a password.
@@ -187,72 +200,51 @@ pub fn property_value(text: &str, line: usize) -> String {
 /// generated password.
 #[wasm_bindgen(js_name = setValue)]
 pub fn set_value(text: &str, line: usize, value: &str) -> Option<String> {
-    let mut all = lines(text);
-    if line >= all.len() {
-        return None;
-    }
-    fields::set_value(&mut all, line, &expand_passwords(value));
-    Some(join(&all, text))
+    edit::with_value(text, line, value).map(plain)
 }
 
 #[wasm_bindgen(js_name = renameProperty)]
 pub fn rename_property(text: &str, line: usize, name: &str) -> Option<String> {
-    let mut all = lines(text);
-    let renamed = fields::rename_property(all.get(line)?, name)?;
-    all[line] = renamed;
-    Some(join(&all, text))
+    edit::with_name(text, line, name).map(plain)
 }
 
 /// The text with `name:` added at the end.
 #[wasm_bindgen(js_name = addProperty)]
 pub fn add_property(text: &str, name: &str) -> String {
-    let mut updated = text.to_owned();
-    if !updated.is_empty() && !updated.ends_with('\n') {
-        updated.push('\n');
-    }
-    updated.push_str(name.trim());
-    updated.push_str(":\n");
-    updated
+    plain(edit::with_new_property(text, name).0)
 }
 
-/// A property moved one line up or down with what is nested under it.
+/// A property moved, with what is nested under it, and its new line.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Moved {
     pub text: String,
     pub line: usize,
 }
 
+fn to_moved((text, line): (edit::Text, usize)) -> Moved {
+    Moved {
+        text: plain(text),
+        line,
+    }
+}
+
 #[wasm_bindgen(js_name = moveProperty)]
 pub fn move_property(text: &str, line: usize, up: bool) -> Option<Moved> {
-    let mut all = lines(text);
-    if line >= all.len() {
-        return None;
-    }
-    let line = fields::move_block(&mut all, line, up)?;
-    Some(Moved {
-        text: join(&all, text),
-        line,
-    })
+    edit::moved(text, line, up).map(to_moved)
 }
 
-/// A property nested one level deeper or shallower.
+/// A property made the last child of its previous sibling, or the next
+/// sibling of its parent.
 #[wasm_bindgen(js_name = nestProperty)]
-pub fn nest_property(text: &str, line: usize, deeper: bool) -> Option<String> {
-    let mut all = lines(text);
-    if line >= all.len() || !fields::nest_block(&mut all, line, deeper) {
-        return None;
-    }
-    Some(join(&all, text))
+pub fn nest_property(text: &str, line: usize, deeper: bool) -> Option<Moved> {
+    edit::nested(text, line, deeper).map(to_moved)
 }
 
-/// Replaces each `***` with a generated password.
+/// A value of just `***` becomes a generated password; any other value,
+/// even with `***` in it, stays as it is.
 #[wasm_bindgen(js_name = expandPasswords)]
 pub fn expand_passwords(text: &str) -> String {
-    let mut text = text.to_owned();
-    while text.contains("***") {
-        text = text.replacen("***", &generator::password(), 1);
-    }
-    text
+    plain(edit::expand_password(text))
 }
 
 #[wasm_bindgen(js_name = generatePassword)]
@@ -280,15 +272,19 @@ mod tests {
             (moved.text.as_str(), moved.line),
             ("password: secret\nuser: tom\n", 0)
         );
+        assert!(
+            nest_property(text, 1, true).is_none(),
+            "user has a value of its own"
+        );
+        let nested = nest_property("site:\nuser: tom\n", 1, true).unwrap();
         assert_eq!(
-            nest_property(text, 1, true).unwrap(),
-            "user: tom\n  password: secret\n"
+            (nested.text.as_str(), nested.line),
+            ("site:\n  user: tom\n", 1)
         );
         assert_eq!(add_property("x: 1", "url"), "x: 1\nurl:\n");
         assert_eq!(block_owners("a: |-\n  x\nb: 1"), [-1, 0, -1]);
-        assert_eq!(
-            set_value(text, 1, "***").unwrap().len(),
-            text.len() - 6 + 15
-        );
+        // a generated password, quoted when YAML needs it
+        let generated = set_value(text, 1, "***").unwrap();
+        assert_eq!(property_value(&generated, 1).len(), 15);
     }
 }

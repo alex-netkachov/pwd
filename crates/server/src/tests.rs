@@ -96,7 +96,10 @@ async fn files_round_trip_with_versions() {
     let (app, changes) = app(dir.path());
 
     let put = |body: &'static [u8], condition: Option<(header::HeaderName, String)>| {
-        let mut builder = request(Method::PUT, "/api/file/Zm9s/YQ==");
+        let mut builder = request(
+            Method::PUT,
+            "/api/file/AwAAAAAAAAAAAAAAAAAAAA==/AAAAAAAAAAAAAAAAAAAAAA==",
+        );
         if let Some((name, value)) = condition {
             builder = builder.header(name, value);
         }
@@ -115,9 +118,12 @@ async fn files_round_trip_with_versions() {
 
     let (status, headers, body) = send(
         &app,
-        request(Method::GET, "/api/file/Zm9s/YQ==")
-            .body(Body::empty())
-            .unwrap(),
+        request(
+            Method::GET,
+            "/api/file/AwAAAAAAAAAAAAAAAAAAAA==/AAAAAAAAAAAAAAAAAAAAAA==",
+        )
+        .body(Body::empty())
+        .unwrap(),
     )
     .await;
     assert_eq!((status, body.as_slice()), (StatusCode::OK, &b"one"[..]));
@@ -140,21 +146,21 @@ async fn files_round_trip_with_versions() {
     assert_eq!(
         listed,
         serde_json::json!([
-            {"path": ["Zm9s", "YQ=="], "folder": false},
-            {"path": ["Zm9s"], "folder": true}
+            {"path": ["AwAAAAAAAAAAAAAAAAAAAA==", "AAAAAAAAAAAAAAAAAAAAAA=="], "folder": false},
+            {"path": ["AwAAAAAAAAAAAAAAAAAAAA=="], "folder": true}
         ])
     );
 
     let moved = request(Method::POST, "/api/move")
         .header(header::CONTENT_TYPE, "application/json")
-        .body(Body::from(r#"{"from":["Zm9s","YQ=="],"to":["Yg=="]}"#))
+        .body(Body::from(r#"{"from":["AwAAAAAAAAAAAAAAAAAAAA==","AAAAAAAAAAAAAAAAAAAAAA=="],"to":["AQAAAAAAAAAAAAAAAAAAAA=="]}"#))
         .unwrap();
     assert_eq!(send(&app, moved).await.0, StatusCode::NO_CONTENT);
-    let deleted = request(Method::DELETE, "/api/file/Yg==")
+    let deleted = request(Method::DELETE, "/api/file/AQAAAAAAAAAAAAAAAAAAAA==")
         .body(Body::empty())
         .unwrap();
     assert_eq!(send(&app, deleted).await.0, StatusCode::NO_CONTENT);
-    let gone = request(Method::GET, "/api/file/Yg==")
+    let gone = request(Method::GET, "/api/file/AQAAAAAAAAAAAAAAAAAAAA==")
         .body(Body::empty())
         .unwrap();
     assert_eq!(send(&app, gone).await.0, StatusCode::NOT_FOUND);
@@ -173,6 +179,23 @@ async fn paths_cannot_leave_the_vault() {
         .body(Body::empty())
         .unwrap();
     assert_eq!(send(&app, encoded).await.0, StatusCode::BAD_REQUEST);
+    // only vault names: never the config, .git or a Windows drive prefix
+    for uri in [
+        "/api/file/pwd.json",
+        "/api/file/.git/config",
+        "/api/file/C:../x",
+    ] {
+        for method in [Method::GET, Method::PUT, Method::DELETE] {
+            let attempt = request(method.clone(), uri).body(Body::from("x")).unwrap();
+            let status = send(&app, attempt).await.0;
+            assert!(
+                status == StatusCode::BAD_REQUEST || status == StatusCode::NOT_FOUND,
+                "{method} {uri}: {status}"
+            );
+        }
+    }
+    assert!(!dir.path().join("pwd.json").exists());
+    assert!(!dir.path().join(".git").exists());
 }
 
 #[tokio::test]
@@ -191,6 +214,7 @@ async fn the_page_is_served_with_a_strict_policy() {
         .unwrap()
         .contains("connect-src 'self'"));
     assert!(headers.get(header::ACCESS_CONTROL_ALLOW_ORIGIN).is_none());
+    assert_eq!(headers["cross-origin-resource-policy"], "same-origin");
 }
 
 #[test]
