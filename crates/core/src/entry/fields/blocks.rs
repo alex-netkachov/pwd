@@ -164,21 +164,51 @@ fn item_before<S: AsRef<str>>(lines: &[S], index: usize) -> Option<usize> {
         })
 }
 
-/// Shift+→ makes the node at `index` the last child of its previous sibling,
-/// or a property of the last `- ` item of the list just above it; Shift+←
-/// makes it the next sibling of its parent, or of the list a `- ` item it is
-/// in belongs to. Moves what is nested under it too. Returns its new index,
-/// or `None` when it cannot move.
+/// Whether a `- ` item holds properties: `- name: ...`.
+fn is_object_item(line: &str) -> bool {
+    is_list_item(line) && super::split_line(&line[indent_of(line) + 1..]).is_some()
+}
+
+/// Makes the head of `block`, a property, a `- ` item at column `at`, with
+/// what is nested under it lined up after the `- `.
+fn into_item(block: &mut [String], at: usize) {
+    let by = (at + 2) as isize - indent_of(&block[0]) as isize;
+    shift(block, by);
+    block[0].replace_range(at..at + 1, "-");
+}
+
+/// Makes the head of `block`, a `- ` item, a property at column `at`, with
+/// what is nested under it moved along.
+fn out_of_item(block: &mut [String], at: usize) {
+    let dash = indent_of(&block[0]);
+    let by = at as isize - item_content(&block[0]) as isize;
+    block[0].replace_range(dash..dash + 1, " ");
+    shift(block, by);
+}
+
+/// Shift+→ nests the node at `index` one step: a property right after a
+/// list becomes the list's next `- ` item; a `- name:` item goes into the
+/// item before it as a property; anything else becomes the last child of
+/// its previous sibling. Shift+← takes the same steps back: a property of a
+/// `- ` item becomes an item of its own after it, an item whose list belongs
+/// to a `name:` becomes a property after the whole list, anything else the
+/// next sibling of its parent. Moves what is nested under it too. Returns
+/// its new index, or `None` when it cannot move.
 pub fn nest_block(lines: &mut Vec<String>, index: usize, deeper: bool) -> Option<usize> {
     let end = block_end(lines, index);
     let indent = indent_of(&lines[index]);
     if deeper {
         if let Some(item) = item_before(lines, index) {
-            let target = item_content(&lines[item]);
-            shift(&mut lines[index..end], (target - indent) as isize);
+            let at = indent_of(&lines[item]);
+            into_item(&mut lines[index..end], at);
             return Some(index);
         }
         let to = previous_sibling(lines, index)?;
+        if is_object_item(&lines[to]) && is_object_item(&lines[index]) {
+            let at = item_content(&lines[to]);
+            out_of_item(&mut lines[index..end], at);
+            return Some(index);
+        }
         // a property with a value of its own cannot hold others
         if !is_list_item(&lines[to]) && !opens_nested(&lines[to]) {
             return None;
@@ -196,14 +226,23 @@ pub fn nest_block(lines: &mut Vec<String>, index: usize, deeper: bool) -> Option
         shift(&mut lines[index..end], (target - indent) as isize);
         Some(index)
     } else {
-        let mut up = parent(lines, index)?;
-        if is_list_item(&lines[up]) && !is_list_item(&lines[index]) {
-            // out of the item, after the whole list
-            up = parent(lines, up)?;
+        let up = parent(lines, index)?;
+        let item = is_list_item(&lines[index]);
+        if is_list_item(&lines[up]) != item {
+            let mut block: Vec<String> = lines.drain(index..end).collect();
+            let at = indent_of(&lines[up]);
+            if item {
+                // a property after the whole list
+                out_of_item(&mut block, at);
+            } else {
+                // an item of its own after the one it was in
+                into_item(&mut block, at);
+            }
+            let at = block_end(lines, up);
+            lines.splice(at..at, block);
+            return Some(at);
         }
-        if is_list_item(&lines[up]) != is_list_item(&lines[index])
-            || indent_of(&lines[up]) == indent
-        {
+        if indent_of(&lines[up]) == indent {
             return None;
         }
         let by = indent_of(&lines[up]) as isize - indent as isize;
@@ -332,52 +371,67 @@ mod tests {
     }
 
     #[test]
-    fn nests_properties_into_the_list_item_above_and_back() {
+    fn nests_properties_into_a_list_in_two_steps_and_back() {
         // `- ` items at the indentation of the name that holds them
-        let mut lines = owned(&[
+        let start = owned(&[
             "accounts:",
             "- account: test",
             "- account: test1",
             "user: test2",
             "password: qqq",
         ]);
+        let mut lines = start.clone();
+        // first a `- ` item of its own, then a property of the item before
         assert_eq!(nest_block(&mut lines, 3, true), Some(3));
-        assert_eq!(nest_block(&mut lines, 4, true), Some(4));
-        assert_eq!(
-            lines,
-            owned(&[
-                "accounts:",
-                "- account: test",
-                "- account: test1",
-                "  user: test2",
-                "  password: qqq",
-            ])
-        );
+        assert_eq!(lines[3], "- user: test2");
+        assert_eq!(nest_block(&mut lines, 3, true), Some(3));
+        assert_eq!(lines[3], "  user: test2");
         assert_eq!(nest_block(&mut lines, 3, true), None, "user has a value");
-        // out of the item, after the whole list
-        assert_eq!(nest_block(&mut lines, 3, false), Some(4));
+        // and the same steps back
+        assert_eq!(nest_block(&mut lines, 3, false), Some(3));
+        assert_eq!(lines[3], "- user: test2");
+        assert_eq!(nest_block(&mut lines, 3, false), Some(3));
+        assert_eq!(lines, start);
+        // a property in the middle of an item leaves after it, an item
+        // leaves after the whole list
+        let mut lines = owned(&["a:", "- x: 1", "  y: 2", "  z: 3", "- w: 4"]);
+        assert_eq!(nest_block(&mut lines, 2, false), Some(3));
         assert_eq!(
             lines,
-            owned(&[
-                "accounts:",
-                "- account: test",
-                "- account: test1",
-                "  password: qqq",
-                "user: test2",
-            ])
+            owned(&["a:", "- x: 1", "  z: 3", "- y: 2", "- w: 4"])
         );
-        // indented items, with a nested list in the last one
-        let mut lines = owned(&["a:", "  - x: 1", "    y:", "    - z", "b: 2", "c: 3"]);
+        assert_eq!(nest_block(&mut lines, 3, false), Some(4));
+        assert_eq!(lines, owned(&["a:", "- x: 1", "  z: 3", "- w: 4", "y: 2"]));
+        // indented items, with what is nested under the property
+        let mut lines = owned(&["a:", "  - x: 1", "    y:", "    - z", "b:", "  c: 3"]);
         assert_eq!(nest_block(&mut lines, 4, true), Some(4));
         assert_eq!(
             lines,
-            owned(&["a:", "  - x: 1", "    y:", "    - z", "    b: 2", "c: 3"])
+            owned(&[
+                "a:",
+                "  - x: 1",
+                "    y:",
+                "    - z",
+                "  - b:",
+                "      c: 3"
+            ])
         );
-        assert_eq!(nest_block(&mut lines, 4, false), Some(4));
+        assert_eq!(nest_block(&mut lines, 4, true), Some(4));
         assert_eq!(
             lines,
-            owned(&["a:", "  - x: 1", "    y:", "    - z", "b: 2", "c: 3"])
+            owned(&[
+                "a:",
+                "  - x: 1",
+                "    y:",
+                "    - z",
+                "    b:",
+                "      c: 3"
+            ])
         );
+        // items that are not `name:` stay a list in a list, as before
+        let mut lines = owned(&["- a", "- b"]);
+        assert_eq!(nest_block(&mut lines, 1, true), Some(1));
+        assert_eq!(lines, owned(&["- a", "  - b"]));
     }
 
     #[test]
