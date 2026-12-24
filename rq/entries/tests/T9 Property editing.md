@@ -13,13 +13,13 @@ cargo test -p pwd-core renames_properties
 ### Moves properties with their nested lines
 
 ```sh
-cargo test -p pwd-core moves_properties_with_their_nested_lines
+cargo test -p pwd-core blocks::tests::moves_
 ```
 
 ### Nests properties with their nested lines
 
 ```sh
-cargo test -p pwd-core nests_properties_with_their_nested_lines
+cargo test -p pwd-core blocks::tests::nests_
 ```
 
 ### An edit never overwrites a change made meanwhile
@@ -37,7 +37,7 @@ cargo test -p pwd-core edit::
 ## Status
 
 - Result: PASS - 5 steps
-- Updated: 2026-12-13T02:43:56.773Z
-- Execution: [E14 T9][E14]
+- Updated: 2026-12-24T15:43:46.758Z
+- Execution: [E15 T9][E15]
 
-[E14]: <../../../.rq/E14 T9.md>
+[E15]: <../../../.rq/E15 T9.md>

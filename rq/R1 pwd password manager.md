@@ -31,4 +31,4 @@ roadmap). The v2 format and `pwd migrate` (phase 5) are not part of them yet.
 ## Status
 
 - Result: PASS
-- Updated: 2026-12-13T02:43:56.773Z
+- Updated: 2026-12-24T15:43:46.758Z

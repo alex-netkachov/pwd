@@ -119,13 +119,65 @@ pub fn move_block(lines: &mut Vec<String>, index: usize, up: bool) -> Option<usi
     }
 }
 
-/// Shift+→ makes the node at `index` the last child of its previous sibling;
-/// Shift+← makes it the next sibling of its parent. Moves what is nested
-/// under it too. Returns its new index, or `None` when it cannot move.
+/// The column a `- ` item's own properties start at: the text after `- `.
+fn item_content(line: &str) -> usize {
+    let indent = indent_of(line);
+    let after = &line[indent + 1..];
+    let spaces = after.len() - after.trim_start().len();
+    indent + 1 + if after.trim().is_empty() { 1 } else { spaces }
+}
+
+/// The last `- ` item of the list just before the property at `index`, at
+/// the level the property is on: `name:` holding `- ` items at its own
+/// indentation or deeper, as its previous sibling.
+fn item_before<S: AsRef<str>>(lines: &[S], index: usize) -> Option<usize> {
+    let line = lines[index].as_ref();
+    if is_list_item(line) {
+        return None;
+    }
+    let indent = indent_of(line);
+    let (owner, items) = match previous_sibling(lines, index) {
+        Some(to) => (to, None),
+        // a `- ` item right above: the list is at this indentation
+        None => (index, Some(indent)),
+    };
+    let items = match items {
+        Some(items) => items,
+        None => {
+            let first = (owner + 1..index).find(|&i| !lines[i].as_ref().trim().is_empty())?;
+            if !is_list_item(lines[first].as_ref()) {
+                return None;
+            }
+            indent_of(lines[first].as_ref())
+        }
+    };
+    (0..index)
+        .rev()
+        .take_while(|&i| i > owner || items == indent)
+        .find(|&i| {
+            let other = lines[i].as_ref();
+            !other.trim().is_empty() && indent_of(other) <= items
+        })
+        .filter(|&i| {
+            let other = lines[i].as_ref();
+            indent_of(other) == items && is_list_item(other)
+        })
+}
+
+/// Shift+→ makes the node at `index` the last child of its previous sibling,
+/// or a property of the last `- ` item of the list just above it; Shift+←
+/// makes it the next sibling of its parent, or of the list a `- ` item it is
+/// in belongs to. Moves what is nested under it too. Returns its new index,
+/// or `None` when it cannot move.
 pub fn nest_block(lines: &mut Vec<String>, index: usize, deeper: bool) -> Option<usize> {
     let end = block_end(lines, index);
     let indent = indent_of(&lines[index]);
     if deeper {
+        if let Some(item) = item_before(lines, index) {
+            let target = item_content(&lines[item]);
+            shift(&mut lines[index..end], (target - indent) as isize);
+            return Some(index);
+        }
         let to = previous_sibling(lines, index)?;
         // a property with a value of its own cannot hold others
         if !is_list_item(&lines[to]) && !opens_nested(&lines[to]) {
@@ -144,7 +196,11 @@ pub fn nest_block(lines: &mut Vec<String>, index: usize, deeper: bool) -> Option
         shift(&mut lines[index..end], (target - indent) as isize);
         Some(index)
     } else {
-        let up = parent(lines, index)?;
+        let mut up = parent(lines, index)?;
+        if is_list_item(&lines[up]) && !is_list_item(&lines[index]) {
+            // out of the item, after the whole list
+            up = parent(lines, up)?;
+        }
         if is_list_item(&lines[up]) != is_list_item(&lines[index])
             || indent_of(&lines[up]) == indent
         {
@@ -273,6 +329,55 @@ mod tests {
         );
         let mut lines = owned(&["a: 1", "b: 2"]);
         assert_eq!(nest_block(&mut lines, 1, true), None);
+    }
+
+    #[test]
+    fn nests_properties_into_the_list_item_above_and_back() {
+        // `- ` items at the indentation of the name that holds them
+        let mut lines = owned(&[
+            "accounts:",
+            "- account: test",
+            "- account: test1",
+            "user: test2",
+            "password: qqq",
+        ]);
+        assert_eq!(nest_block(&mut lines, 3, true), Some(3));
+        assert_eq!(nest_block(&mut lines, 4, true), Some(4));
+        assert_eq!(
+            lines,
+            owned(&[
+                "accounts:",
+                "- account: test",
+                "- account: test1",
+                "  user: test2",
+                "  password: qqq",
+            ])
+        );
+        assert_eq!(nest_block(&mut lines, 3, true), None, "user has a value");
+        // out of the item, after the whole list
+        assert_eq!(nest_block(&mut lines, 3, false), Some(4));
+        assert_eq!(
+            lines,
+            owned(&[
+                "accounts:",
+                "- account: test",
+                "- account: test1",
+                "  password: qqq",
+                "user: test2",
+            ])
+        );
+        // indented items, with a nested list in the last one
+        let mut lines = owned(&["a:", "  - x: 1", "    y:", "    - z", "b: 2", "c: 3"]);
+        assert_eq!(nest_block(&mut lines, 4, true), Some(4));
+        assert_eq!(
+            lines,
+            owned(&["a:", "  - x: 1", "    y:", "    - z", "    b: 2", "c: 3"])
+        );
+        assert_eq!(nest_block(&mut lines, 4, false), Some(4));
+        assert_eq!(
+            lines,
+            owned(&["a:", "  - x: 1", "    y:", "    - z", "b: 2", "c: 3"])
+        );
     }
 
     #[test]
